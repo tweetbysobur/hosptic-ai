@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Hosptic AI API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     Backend API for Hosptic AI. All responses use the envelope
     `{ "success": true, "data": ... }` or `{ "success": false, "error": { "code", "message", "details?" } }`.
@@ -30,6 +30,7 @@ tags:
   - name: Datasets
   - name: Analysis
   - name: Reports
+  - name: Conversations
 
 paths:
   /api/v1/health:
@@ -74,8 +75,10 @@ paths:
       tags: [Auth]
       summary: Sign in
       description: |
-        Signs in to the user's first active organisation, or to `organizationId` if the user is a member of it.
-        `organizationId` here only selects among the user's own memberships. It is checked against the database.
+        Signs in to the user's first active organisation (oldest membership), or to `organizationId` if the user
+        has an ACTIVE membership in it. `organizationId` only selects among the user's own memberships and is
+        checked against the database. Any other id, a suspended membership, or an unknown organisation gives the
+        same 403. `memberships` lists every active membership with its name and role for an organisation picker.
       security: []
       requestBody:
         required: true
@@ -88,6 +91,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SessionResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/RateLimited" }
@@ -367,6 +371,42 @@ paths:
                 properties:
                   success: { type: boolean }
                   data: { $ref: "#/components/schemas/DatasetDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Datasets]
+      summary: Rename a dataset or change its description
+      description: |
+        Changes only `name` and `description`. The stored file, columns and quality report are not touched.
+        Researchers can change only datasets they uploaded. Deleted datasets and other organisations' datasets are 404.
+        Writes the audit entry dataset.updated.
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER]
+      parameters: [{ $ref: "#/components/parameters/CsrfHeader" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1, maxLength: 160, description: Trimmed. No control characters. }
+                description: { type: string, maxLength: 1000, description: Trimmed. An empty string clears it. }
+            example: { name: Maternity outcomes 2025 }
+      responses:
+        "200":
+          description: Updated dataset, same shape as the list item
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/DatasetDetail" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     delete:
       tags: [Datasets]
@@ -452,8 +492,10 @@ paths:
                   data:
                     type: object
                     properties:
-                      url: { type: string }
+                      url: { type: string, description: Signed URL. Its response headers carry the file name and content type. }
                       expiresInSeconds: { type: integer }
+                      fileName: { type: string, example: Ward stays 2026.csv, description: Original upload name, cleaned, with an extension that matches the file type }
+                      contentType: { type: string, enum: ["text/csv; charset=utf-8", application/vnd.openxmlformats-officedocument.spreadsheetml.sheet] }
         "404": { $ref: "#/components/responses/NotFound" }
         "501": { $ref: "#/components/responses/NotSupported" }
 
@@ -478,6 +520,13 @@ paths:
               properties:
                 datasetId: { type: string, format: uuid }
                 question: { type: string, minLength: 5, maxLength: 1000, example: Analyse the relationship between maternal age and delivery complications. }
+                conversationId:
+                  type: string
+                  format: uuid
+                  description: |
+                    Optional. One of the caller's own conversations, about the same dataset. Up to 3 earlier completed
+                    turns (question, method, column names; no results) are given to the method selector as context.
+                    Another user's or organisation's conversation is 404. A different dataset is 422.
       responses:
         "201":
           description: Analysis record with its final status
@@ -594,6 +643,10 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
+        - name: datasetId
+          in: query
+          description: Only reports made from analyses of this dataset
+          schema: { type: string, format: uuid }
       responses:
         "200":
           description: Page of reports
@@ -625,7 +678,62 @@ paths:
                 properties:
                   success: { type: boolean }
                   data: { $ref: "#/components/schemas/Report" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Reports]
+      summary: Rename a report
+      description: |
+        A READY report's PDF is rendered again from the stored analysis with the new title, keeping the original
+        date and author, and replaces the stored file. Researchers can rename only reports they generated.
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER]
+      parameters: [{ $ref: "#/components/parameters/IdPath" }, { $ref: "#/components/parameters/CsrfHeader" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title]
+              properties:
+                title: { type: string, minLength: 3, maxLength: 160, description: Trimmed. No control characters. }
+            example: { title: Ward stay comparison }
+      responses:
+        "200":
+          description: Renamed report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/Report" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Reports]
+      summary: Delete a report and its PDF
+      description: |
+        Deletes the record and the stored PDF in one transaction. The file is removed last; if storage fails the
+        transaction rolls back, the report stays and the response is 500. The analysis is kept.
+        Researchers can delete only reports they generated. Writes the audit entry report.deleted.
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER]
+      parameters: [{ $ref: "#/components/parameters/IdPath" }, { $ref: "#/components/parameters/CsrfHeader" }]
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeletedResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /api/v1/reports/{id}/download:
     get:
@@ -642,6 +750,137 @@ paths:
               schema: { type: string, format: binary }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/v1/conversations:
+    post:
+      tags: [Conversations]
+      summary: Start a conversation about a dataset
+      description: Conversations are private to their creator, inside one organisation. Add turns with POST /analysis and conversationId.
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST]
+      parameters: [{ $ref: "#/components/parameters/CsrfHeader" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [datasetId]
+              properties:
+                datasetId: { type: string, format: uuid }
+                title: { type: string, minLength: 1, maxLength: 120, description: Optional. Otherwise set from the first question. }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/Conversation" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    get:
+      tags: [Conversations]
+      summary: List the caller's conversations
+      description: Only the caller's own, newest activity first.
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: datasetId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Page of conversations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      items: { type: array, items: { $ref: "#/components/schemas/Conversation" } }
+                      meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/conversations/{id}:
+    get:
+      tags: [Conversations]
+      summary: Open a conversation with all its turns
+      description: Another user's or organisation's conversation is 404.
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses:
+        "200":
+          description: Conversation and turns in order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    allOf:
+                      - $ref: "#/components/schemas/Conversation"
+                      - type: object
+                        properties:
+                          turns: { type: array, items: { $ref: "#/components/schemas/Analysis" } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Conversations]
+      summary: Rename a conversation
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      description: Owner only. Others get 404.
+      parameters: [{ $ref: "#/components/parameters/IdPath" }, { $ref: "#/components/parameters/CsrfHeader" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        "200":
+          description: Renamed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: "#/components/schemas/Conversation" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Conversations]
+      summary: Delete a conversation
+      description: Owner only. The analyses stay as organisation records with conversationId set to null. Reports are kept.
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      parameters: [{ $ref: "#/components/parameters/IdPath" }, { $ref: "#/components/parameters/CsrfHeader" }]
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeletedResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
 components:
   securitySchemes:
@@ -776,8 +1015,19 @@ components:
             organizations:
               type: array
               items: { type: string, format: uuid }
-              description: Present on login when the user belongs to more than one organisation
+              description: Present on login when the user belongs to more than one organisation. Kept for older clients; use memberships.
+            memberships:
+              type: array
+              description: Every ACTIVE membership, oldest first. Returned by register, login and /auth/me.
+              items: { $ref: "#/components/schemas/MembershipSummary" }
             accessToken: { type: string, description: Also set as the access_token cookie }
+    MembershipSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid, description: Organisation id }
+        name: { type: string }
+        slug: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
     User:
       type: object
       properties:
@@ -827,6 +1077,33 @@ components:
         uploadedById: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        uploadedBy:
+          type: object
+          nullable: true
+          description: Returned by list, detail and rename. Not returned by upload.
+          properties:
+            id: { type: string, format: uuid }
+            fullName: { type: string }
+        columns:
+          type: array
+          description: Returned by list, detail, rename and upload.
+          items: { $ref: "#/components/schemas/DatasetColumn" }
+        qualitySummary: { $ref: "#/components/schemas/QualitySummary" }
+    QualitySummary:
+      type: object
+      nullable: true
+      description: Summary of the stored quality report. The full report is at GET /datasets/{id}/quality.
+      properties:
+        level: { type: string, enum: [critical, warning, info, clean] }
+        counts:
+          type: object
+          properties:
+            critical: { type: integer }
+            warning: { type: integer }
+            info: { type: integer }
+        issueCount: { type: integer }
+        duplicateRows: { type: integer }
+        malformedRows: { type: integer }
     DatasetColumn:
       type: object
       properties:
@@ -899,6 +1176,21 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         errorMessage: { type: string, description: Present only when status is FAILED }
+        conversationId: { type: string, format: uuid, nullable: true }
+        followUpOfId: { type: string, format: uuid, nullable: true, description: The earlier turn this question built on }
+        context:
+          type: object
+          nullable: true
+          description: Null outside a conversation.
+          properties:
+            followUp: { type: boolean }
+            separateAnalysis: { type: boolean, description: True when the question was answered on its own, without earlier turns }
+            basedOn:
+              type: object
+              nullable: true
+              properties:
+                id: { type: string, format: uuid }
+                question: { type: string }
         methodology:
           type: object
           nullable: true
@@ -922,6 +1214,20 @@ components:
                 dataSent: { type: string }
                 note: { type: string }
                 rationale: { type: string, nullable: true }
+            conversationContext:
+              type: object
+              description: Present for turns in a conversation
+              properties:
+                followUp: { type: boolean }
+                basedOnAnalysisId: { type: string, format: uuid, nullable: true }
+                turnsProvided: { type: integer }
+            interpretationCheck:
+              type: object
+              description: Outcome of the explanation checks. One corrected retry is allowed.
+              properties:
+                passed: { type: boolean }
+                attempts: { type: integer, minimum: 0, maximum: 2 }
+                reason: { type: string, description: Present when passed is false }
         results:
           type: object
           nullable: true
@@ -985,3 +1291,62 @@ components:
         generatedById: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         downloadPath: { type: string, nullable: true, example: /api/v1/reports/0d0c.../download }
+        updatedAt: { type: string, format: date-time }
+        fileName: { type: string, example: Ward stay comparison.pdf, description: Download name, from the title }
+        generatedBy:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            fullName: { type: string }
+        analysis:
+          type: object
+          description: Context only. Results are not included.
+          properties:
+            id: { type: string, format: uuid }
+            question: { type: string }
+            analysisType: { allOf: [{ $ref: "#/components/schemas/AnalysisType" }], nullable: true }
+            method: { type: string, nullable: true }
+            status: { type: string, enum: [PENDING, PROCESSING, COMPLETED, FAILED] }
+            conversationId: { type: string, format: uuid, nullable: true }
+            createdAt: { type: string, format: date-time }
+        dataset:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            fileType: { type: string, enum: [CSV, XLSX] }
+            rowCount: { type: integer }
+            columnCount: { type: integer }
+            available: { type: boolean, description: False once the dataset is deleted }
+    Conversation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, nullable: true }
+        datasetId: { type: string, format: uuid }
+        dataset:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            available: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        turnCount: { type: integer }
+        lastTurn:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, format: uuid }
+            question: { type: string }
+            status: { type: string }
+            createdAt: { type: string, format: date-time }
+    DeletedResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            deleted: { type: boolean, example: true }
