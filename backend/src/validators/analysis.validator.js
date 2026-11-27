@@ -3,6 +3,8 @@ const { z } = require("zod");
 const createAnalysisSchema = z.object({
   datasetId: z.string().uuid(),
   question: z.string().trim().min(5, "Ask a complete question").max(1000),
+  // Optional. Links the analysis to one of the caller's conversations and gives it earlier turns as context.
+  conversationId: z.string().uuid().optional(),
 });
 
 const listAnalysisQuery = z.object({

@@ -12,6 +12,13 @@ router.use(authenticate);
 router.post("/upload", requirePermission("datasets:upload"), singleDatasetFile, validate(v.uploadFieldsSchema), controller.upload);
 router.get("/", requirePermission("datasets:read"), validate(v.listQuerySchema, "query"), controller.list);
 router.get("/:id", requirePermission("datasets:read"), validate(v.idParams, "params"), controller.get);
+router.patch(
+  "/:id",
+  requirePermission("datasets:update"),
+  validate(v.idParams, "params"),
+  validate(v.updateDatasetSchema),
+  controller.update
+);
 router.delete("/:id", requirePermission("datasets:delete"), validate(v.idParams, "params"), controller.remove);
 router.get(
   "/:id/preview",

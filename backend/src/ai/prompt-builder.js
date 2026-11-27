@@ -22,7 +22,12 @@ function buildColumnMetadata(columns, table) {
     });
 }
 
-function buildIntentMessages({ question, columns }) {
+/**
+ * previousTurns: earlier completed questions in the same conversation, oldest first, with the method
+ * and column names used. No results and no row values. They let the model resolve references such as
+ * "the same outcome" or "now by ward". The model must say whether it used them.
+ */
+function buildIntentMessages({ question, columns, previousTurns = [] }) {
   const system = [
     "You are a statistical method selector for hospital data.",
     "Choose exactly one analysisType from: " + INTENT_TYPES.join(", ") + ".",
@@ -36,19 +41,29 @@ function buildIntentMessages({ question, columns }) {
     "Do not calculate anything. Do not explain the statistics.",
     'Reply with JSON only: {"analysisType": "...", "variables": {"outcome": "...", "group": "...", "predictor": "...", "pairedWith": "..."}, "rationale": "one short sentence"}.',
     "Include only the variable roles the chosen analysisType needs.",
+    ...(previousTurns.length
+      ? [
+          "previousTurns lists earlier questions in this conversation with the method and columns used.",
+          "Use them only to resolve references in the new question, such as 'it', 'the same outcome' or 'now by ward'.",
+          "If the new question names its own variables or is about something else, ignore previousTurns.",
+          'Add "followUp": true to the JSON when you used previousTurns, otherwise "followUp": false.',
+        ]
+      : []),
   ].join("\n");
-  const user = JSON.stringify({ question, columns });
+  const user = JSON.stringify(previousTurns.length ? { question, columns, previousTurns } : { question, columns });
   return { system, user };
 }
 
-function buildInterpretationMessages({ question, analysis }) {
+function buildInterpretationMessages({ question, analysis, correction = null }) {
   const system = [
     "You explain verified statistical results to hospital staff in plain language.",
-    "Use only the numbers provided. Do not introduce any new number.",
+    "Use only the numbers provided. You may round them. Do not calculate differences, ratios, percentages or any new number.",
     "If pValueDisplay is present, quote it instead of pValue. Never write p = 0.",
     "Do not claim causation. State whether the result is statistically significant at alpha 0.05 only if pValue is provided.",
+    "Do not give clinical, treatment or care recommendations.",
     "Mention the main assumption or limitation that affects the result.",
     'Reply with JSON only: {"interpretation": "two to five sentences"}.',
+    ...(correction ? [correction] : []),
   ].join("\n");
   const user = JSON.stringify({
     question,

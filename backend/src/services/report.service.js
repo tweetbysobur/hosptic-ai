@@ -4,9 +4,36 @@ const { getPrisma } = require("../db/prisma");
 const { getStorage, reportKey } = require("../storage");
 const { recordAudit } = require("./audit.service");
 const { renderReportPdf } = require("./report-renderer");
+const { METHOD_NAMES } = require("../analytics/engine");
 const { paginate, pageMeta } = require("../utils/http");
-const { notFound, unprocessable } = require("../utils/AppError");
+const { notFound, unprocessable, forbidden, conflict } = require("../utils/AppError");
+const { safeFileName } = require("../utils/filename");
 const logger = require("../utils/logger");
+
+// List and detail views read only these fields. Analysis results are not loaded.
+const REPORT_SELECT = {
+  id: true,
+  organizationId: true,
+  analysisId: true,
+  generatedById: true,
+  title: true,
+  status: true,
+  storageKey: true,
+  createdAt: true,
+  updatedAt: true,
+  generatedBy: { select: { id: true, fullName: true } },
+  analysis: {
+    select: {
+      id: true,
+      question: true,
+      analysisType: true,
+      status: true,
+      conversationId: true,
+      createdAt: true,
+      dataset: { select: { id: true, name: true, fileType: true, rowCount: true, columnCount: true, deletedAt: true } },
+    },
+  },
+};
 
 const reportView = (r) => ({
   id: r.id,
@@ -15,85 +42,144 @@ const reportView = (r) => ({
   status: r.status,
   generatedById: r.generatedById,
   createdAt: r.createdAt,
+  updatedAt: r.updatedAt,
   downloadPath: r.status === "READY" ? `/api/v1/reports/${r.id}/download` : null,
+  fileName: safeFileName(r.title, "PDF", "hosptic-report"),
+  generatedBy: r.generatedBy ? { id: r.generatedBy.id, fullName: r.generatedBy.fullName } : undefined,
+  analysis: r.analysis
+    ? {
+        id: r.analysis.id,
+        question: r.analysis.question,
+        analysisType: r.analysis.analysisType,
+        method: METHOD_NAMES[r.analysis.analysisType] || null,
+        status: r.analysis.status,
+        conversationId: r.analysis.conversationId,
+        createdAt: r.analysis.createdAt,
+      }
+    : undefined,
+  dataset:
+    r.analysis && r.analysis.dataset
+      ? {
+          id: r.analysis.dataset.id,
+          name: r.analysis.dataset.name,
+          fileType: r.analysis.dataset.fileType,
+          rowCount: r.analysis.dataset.rowCount,
+          columnCount: r.analysis.dataset.columnCount,
+          available: r.analysis.dataset.deletedAt === null,
+        }
+      : undefined,
 });
+
+/** Loads everything the PDF needs for one analysis inside the caller's tenant. */
+async function loadReportContext(tx, auth, analysisId) {
+  const analysis = await tx.analysis.findFirst({
+    where: { id: analysisId, organizationId: auth.organizationId },
+    include: { result: true, dataset: true },
+  });
+  if (!analysis) throw notFound("Analysis not found");
+  if (analysis.status !== "COMPLETED" || !analysis.result) {
+    throw unprocessable("Reports can only be generated for completed analyses");
+  }
+  const organization = await tx.organization.findUnique({ where: { id: auth.organizationId } });
+  return { analysis, organization };
+}
+
+function renderFor({ analysis, organization }, { title, generatedAt, generatedBy }) {
+  return renderReportPdf({
+    title,
+    generatedAt,
+    generatedBy,
+    organization: { name: organization.name },
+    dataset: {
+      name: analysis.dataset.name,
+      rowCount: analysis.dataset.rowCount,
+      columnCount: analysis.dataset.columnCount,
+      fileType: analysis.dataset.fileType,
+    },
+    analysis: {
+      question: analysis.question,
+      methodology: analysis.result.methodology,
+      results: analysis.result.statisticalResults,
+      interpretation: analysis.result.interpretation,
+      assumptions: analysis.result.assumptions,
+      limitations: analysis.result.limitations,
+      visualizationData: analysis.result.visualizationData,
+    },
+  });
+}
+
+async function userName(userId) {
+  const user = await getPrisma().user.findUnique({ where: { id: userId }, select: { fullName: true } });
+  return user ? user.fullName : "Unknown user";
+}
+
+async function selectReport(tx, auth, id) {
+  const report = await tx.report.findFirst({ where: { id, organizationId: auth.organizationId }, select: REPORT_SELECT });
+  if (!report) throw notFound("Report not found");
+  return report;
+}
+
+/** Administrators may change any report. Researchers only the ones they generated. */
+function assertCanManageReport(auth, report, verb) {
+  if (auth.role === "ORGANIZATION_ADMIN") return;
+  if (auth.role === "RESEARCHER" && report.generatedById === auth.userId) return;
+  throw forbidden(`Researchers can ${verb} only the reports they generated`);
+}
 
 async function createReport(auth, { analysisId, title }) {
   const context = await withTenant(auth.organizationId, async (tx) => {
-    const analysis = await tx.analysis.findFirst({
-      where: { id: analysisId, organizationId: auth.organizationId },
-      include: { result: true, dataset: true },
-    });
-    if (!analysis) throw notFound("Analysis not found");
-    if (analysis.status !== "COMPLETED" || !analysis.result) {
-      throw unprocessable("Reports can only be generated for completed analyses");
-    }
-    const organization = await tx.organization.findUnique({ where: { id: auth.organizationId } });
+    const loaded = await loadReportContext(tx, auth, analysisId);
     const report = await tx.report.create({
       data: {
         id: randomUUID(),
         organizationId: auth.organizationId,
-        analysisId: analysis.id,
+        analysisId: loaded.analysis.id,
         generatedById: auth.userId,
         title,
         status: "PENDING",
       },
     });
-    return { analysis, organization, report };
+    return { ...loaded, report };
   }, auth.userId);
 
-  const user = await getPrisma().user.findUnique({ where: { id: auth.userId }, select: { fullName: true } });
   const storageKey = reportKey(auth.organizationId, context.report.id);
   try {
-    const pdf = await renderReportPdf({
+    const pdf = await renderFor(context, {
       title,
-      generatedAt: new Date().toISOString(),
-      generatedBy: user ? user.fullName : "Unknown user",
-      organization: { name: context.organization.name },
-      dataset: {
-        name: context.analysis.dataset.name,
-        rowCount: context.analysis.dataset.rowCount,
-        columnCount: context.analysis.dataset.columnCount,
-        fileType: context.analysis.dataset.fileType,
-      },
-      analysis: {
-        question: context.analysis.question,
-        methodology: context.analysis.result.methodology,
-        results: context.analysis.result.statisticalResults,
-        interpretation: context.analysis.result.interpretation,
-        assumptions: context.analysis.result.assumptions,
-        limitations: context.analysis.result.limitations,
-        visualizationData: context.analysis.result.visualizationData,
-      },
+      generatedAt: context.report.createdAt.toISOString(),
+      generatedBy: await userName(auth.userId),
     });
     await getStorage().put(storageKey, pdf, "application/pdf");
-    const ready = await withTenant(auth.organizationId, async (tx) => {
-      const updated = await tx.report.update({ where: { id: context.report.id }, data: { status: "READY", storageKey } });
+    return await withTenant(auth.organizationId, async (tx) => {
+      await tx.report.update({ where: { id: context.report.id }, data: { status: "READY", storageKey } });
       await recordAudit(tx, {
         organizationId: auth.organizationId,
         userId: auth.userId,
         action: "report.generated",
         resourceType: "Report",
-        resourceId: updated.id,
+        resourceId: context.report.id,
         metadata: { analysisId: context.analysis.id },
       });
-      return updated;
+      return reportView(await selectReport(tx, auth, context.report.id));
     }, auth.userId);
-    return reportView(ready);
   } catch (err) {
     logger.error("Report generation failed", { reportId: context.report.id, message: err && err.message });
-    const failed = await withTenant(auth.organizationId, (tx) =>
-      tx.report.update({ where: { id: context.report.id }, data: { status: "FAILED" } }), auth.userId);
-    return reportView(failed);
+    return withTenant(auth.organizationId, async (tx) => {
+      await tx.report.update({ where: { id: context.report.id }, data: { status: "FAILED" } });
+      return reportView(await selectReport(tx, auth, context.report.id));
+    }, auth.userId);
   }
 }
 
 async function listReports(auth, query) {
   const { page, pageSize, skip, take } = paginate(query);
   return withTenant(auth.organizationId, async (tx) => {
-    const where = { organizationId: auth.organizationId };
+    const where = {
+      organizationId: auth.organizationId,
+      ...(query.datasetId ? { analysis: { datasetId: query.datasetId } } : {}),
+    };
     const [items, total] = await Promise.all([
-      tx.report.findMany({ where, orderBy: { createdAt: "desc" }, skip, take }),
+      tx.report.findMany({ where, orderBy: { createdAt: "desc" }, skip, take, select: REPORT_SELECT }),
       tx.report.count({ where }),
     ]);
     return { items: items.map(reportView), meta: pageMeta({ page, pageSize }, total) };
@@ -101,10 +187,73 @@ async function listReports(auth, query) {
 }
 
 async function getReport(auth, id) {
+  return withTenant(auth.organizationId, async (tx) => reportView(await selectReport(tx, auth, id)), auth.userId);
+}
+
+/**
+ * Renames a report. The title is printed in the PDF, so a ready report is rendered again from the
+ * stored analysis with the new title, keeping the original generation date and author. The new PDF
+ * replaces the old one at the same storage key before the title changes in the database.
+ */
+async function renameReport(auth, id, { title }) {
+  const prepared = await withTenant(auth.organizationId, async (tx) => {
+    const report = await selectReport(tx, auth, id);
+    assertCanManageReport(auth, report, "rename");
+    if (report.status === "PENDING") throw conflict("This report is still being generated");
+    if (report.status !== "READY") return { report, context: null };
+    return { report, context: await loadReportContext(tx, auth, report.analysisId) };
+  }, auth.userId);
+
+  const { report, context } = prepared;
+  if (context && report.storageKey) {
+    const pdf = await renderFor(context, {
+      title,
+      generatedAt: report.createdAt.toISOString(),
+      generatedBy: report.generatedBy ? report.generatedBy.fullName : await userName(report.generatedById),
+    });
+    await getStorage().put(report.storageKey, pdf, "application/pdf");
+  }
+
   return withTenant(auth.organizationId, async (tx) => {
-    const report = await tx.report.findFirst({ where: { id, organizationId: auth.organizationId } });
-    if (!report) throw notFound("Report not found");
-    return reportView(report);
+    const result = await tx.report.updateMany({ where: { id: report.id, organizationId: auth.organizationId }, data: { title } });
+    if (result.count !== 1) throw notFound("Report not found");
+    await recordAudit(tx, {
+      organizationId: auth.organizationId,
+      userId: auth.userId,
+      action: "report.renamed",
+      resourceType: "Report",
+      resourceId: report.id,
+      metadata: { previousTitle: report.title },
+    });
+    return reportView(await selectReport(tx, auth, report.id));
+  }, auth.userId);
+}
+
+/**
+ * Deletes a report record and its PDF. The analysis it was made from is kept.
+ * The file is removed inside the database transaction, as its last step: if storage fails the
+ * transaction rolls back and the report stays, so no record ever points at a removed file
+ * without the caller seeing an error, and no file is left behind once the record is gone.
+ */
+async function deleteReport(auth, id) {
+  return withTenant(auth.organizationId, async (tx) => {
+    const report = await selectReport(tx, auth, id);
+    assertCanManageReport(auth, report, "delete");
+    if (report.status === "PENDING") throw conflict("This report is still being generated");
+    const result = await tx.report.deleteMany({ where: { id: report.id, organizationId: auth.organizationId } });
+    if (result.count !== 1) throw notFound("Report not found");
+    await recordAudit(tx, {
+      organizationId: auth.organizationId,
+      userId: auth.userId,
+      action: "report.deleted",
+      resourceType: "Report",
+      resourceId: report.id,
+      metadata: { title: report.title, analysisId: report.analysisId },
+    });
+    // Reports that failed may have no file. The key is always this organisation's, built by the server.
+    const key = report.storageKey || reportKey(auth.organizationId, report.id);
+    await getStorage().remove(key);
+    return { id: report.id, deleted: true };
   }, auth.userId);
 }
 
@@ -123,7 +272,7 @@ async function downloadReport(auth, id) {
     return found;
   }, auth.userId);
   const buffer = await getStorage().get(report.storageKey);
-  return { buffer, filename: `hosptic-report-${report.id}.pdf` };
+  return { buffer, filename: safeFileName(report.title, "PDF", "hosptic-report") };
 }
 
-module.exports = { createReport, listReports, getReport, downloadReport };
+module.exports = { createReport, listReports, getReport, renameReport, deleteReport, downloadReport, reportView };

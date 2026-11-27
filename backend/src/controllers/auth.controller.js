@@ -16,7 +16,7 @@ async function register(req, res, next) {
     applySession(res, result.session);
     res.status(201).json({
       success: true,
-      data: { user: result.user, organization: result.organization, role: result.role, accessToken: result.session.accessToken },
+      data: { user: result.user, organization: result.organization, role: result.role, memberships: result.memberships, accessToken: result.session.accessToken },
     });
   } catch (err) {
     next(err);
@@ -34,6 +34,7 @@ async function login(req, res, next) {
         organization: result.organization,
         role: result.role,
         organizations: result.organizations,
+        memberships: result.memberships,
         accessToken: result.session.accessToken,
       },
     });

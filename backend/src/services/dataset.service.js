@@ -9,6 +9,7 @@ const { paginate, pageMeta } = require("../utils/http");
 const { notFound, forbidden, unprocessable } = require("../utils/AppError");
 const logger = require("../utils/logger");
 const { isMissing } = require("../analytics/columns");
+const { safeFileName, contentDisposition, contentTypeFor } = require("../utils/filename");
 
 const datasetView = (d) => ({
   id: d.id,
@@ -23,6 +24,58 @@ const datasetView = (d) => ({
   uploadedById: d.uploadedById,
   createdAt: d.createdAt,
   updatedAt: d.updatedAt,
+});
+
+/**
+ * Small summary of the stored quality report for list views: the worst severity, counts per
+ * severity and duplicate rows. The full report stays behind GET /datasets/:id/quality.
+ */
+function qualitySummary(report) {
+  if (!report || typeof report !== "object") return null;
+  const counts = { critical: 0, warning: 0, info: 0 };
+  for (const issue of Array.isArray(report.issues) ? report.issues : []) {
+    if (issue && Object.prototype.hasOwnProperty.call(counts, issue.severity)) counts[issue.severity] += 1;
+  }
+  const level = counts.critical ? "critical" : counts.warning ? "warning" : counts.info ? "info" : "clean";
+  return {
+    level,
+    counts,
+    issueCount: counts.critical + counts.warning + counts.info,
+    duplicateRows: Number(report.duplicateRows) || 0,
+    malformedRows: Number(report.malformedRows) || 0,
+  };
+}
+
+const uploaderView = (u) => (u ? { id: u.id, fullName: u.fullName } : null);
+
+// Fields read for list and detail views. The quality report is read only to build its summary.
+const DATASET_SELECT = {
+  id: true,
+  organizationId: true,
+  uploadedById: true,
+  name: true,
+  description: true,
+  originalFileName: true,
+  fileType: true,
+  fileSize: true,
+  rowCount: true,
+  columnCount: true,
+  status: true,
+  qualityReport: true,
+  createdAt: true,
+  updatedAt: true,
+  uploadedBy: { select: { id: true, fullName: true } },
+  columns: {
+    orderBy: { position: "asc" },
+    select: { columnName: true, position: true, inferredType: true, missingCount: true, uniqueCount: true, isSensitive: true },
+  },
+};
+
+const datasetListView = (d) => ({
+  ...datasetView(d),
+  uploadedBy: uploaderView(d.uploadedBy),
+  columns: (d.columns || []).map(columnView),
+  qualitySummary: qualitySummary(d.qualityReport),
 });
 
 const columnView = (c) => ({
@@ -103,10 +156,10 @@ async function listDatasets(auth, query) {
     async (tx) => {
       const where = { organizationId: auth.organizationId, deletedAt: null };
       const [items, total] = await Promise.all([
-        tx.dataset.findMany({ where, orderBy: { createdAt: "desc" }, skip, take }),
+        tx.dataset.findMany({ where, orderBy: { createdAt: "desc" }, skip, take, select: DATASET_SELECT }),
         tx.dataset.count({ where }),
       ]);
-      return { items: items.map(datasetView), meta: pageMeta({ page, pageSize }, total) };
+      return { items: items.map(datasetListView), meta: pageMeta({ page, pageSize }, total) };
     },
     auth.userId
   );
@@ -123,17 +176,53 @@ async function findActiveDataset(tx, auth, id) {
 
 async function getDataset(auth, id) {
   return withTenant(auth.organizationId, async (tx) => {
+    const dataset = await tx.dataset.findFirst({
+      where: { id, organizationId: auth.organizationId, deletedAt: null },
+      select: DATASET_SELECT,
+    });
+    if (!dataset) throw notFound("Dataset not found");
+    return datasetListView(dataset);
+  }, auth.userId);
+}
+
+/** Administrators may change any dataset. Researchers only the ones they uploaded. */
+function assertCanManageDataset(auth, dataset, verb) {
+  if (auth.role === "ORGANIZATION_ADMIN") return;
+  if (auth.role === "RESEARCHER" && dataset.uploadedById === auth.userId) return;
+  throw forbidden(`Researchers can ${verb} only the datasets they uploaded`);
+}
+
+/**
+ * Renames a dataset and optionally changes its description. Only these two fields change.
+ * The stored file, columns and quality report are left as they are.
+ */
+async function updateDataset(auth, id, { name, description }) {
+  return withTenant(auth.organizationId, async (tx) => {
     const dataset = await findActiveDataset(tx, auth, id);
-    return { ...datasetView(dataset), columns: dataset.columns.map(columnView) };
+    assertCanManageDataset(auth, dataset, "rename");
+    const data = {};
+    if (name !== undefined) data.name = name;
+    if (description !== undefined) data.description = description === "" ? null : description;
+    // Scoped by organisation as well as id, so the write cannot reach another tenant even without RLS.
+    const result = await tx.dataset.updateMany({ where: { id: dataset.id, organizationId: auth.organizationId, deletedAt: null }, data });
+    if (result.count !== 1) throw notFound("Dataset not found");
+    await recordAudit(tx, {
+      organizationId: auth.organizationId,
+      userId: auth.userId,
+      action: "dataset.updated",
+      resourceType: "Dataset",
+      resourceId: dataset.id,
+      metadata: { fields: Object.keys(data), previousName: dataset.name },
+    });
+    const updated = await tx.dataset.findFirst({ where: { id: dataset.id, organizationId: auth.organizationId }, select: DATASET_SELECT });
+    return datasetListView(updated);
   }, auth.userId);
 }
 
 async function deleteDataset(auth, id) {
   const storageKey = await withTenant(auth.organizationId, async (tx) => {
     const dataset = await findActiveDataset(tx, auth, id);
-    if (auth.role === "RESEARCHER" && dataset.uploadedById !== auth.userId) {
-      throw forbidden("Researchers can delete only the datasets they uploaded");
-    }
+    assertCanManageDataset(auth, dataset, "delete");
     await tx.dataset.update({
       where: { id: dataset.id },
       data: { status: "DELETED", deletedAt: new Date() },
@@ -198,14 +287,21 @@ async function getDownloadUrl(auth, id) {
     });
     return found;
   }, auth.userId);
-  const url = await getStorage().signedUrl(dataset.storageKey, 300);
-  return { url, expiresInSeconds: 300 };
+  const fileName = safeFileName(dataset.originalFileName || dataset.name, dataset.fileType, "dataset");
+  const contentType = contentTypeFor(dataset.fileType);
+  const url = await getStorage().signedUrl(dataset.storageKey, 300, {
+    contentDisposition: contentDisposition(fileName),
+    contentType,
+  });
+  return { url, expiresInSeconds: 300, fileName, contentType };
 }
 
 module.exports = {
   uploadDataset,
   listDatasets,
   getDataset,
+  updateDataset,
+  qualitySummary,
   deleteDataset,
   previewDataset,
   getQuality,

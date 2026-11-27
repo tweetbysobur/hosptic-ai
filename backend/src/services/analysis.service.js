@@ -8,6 +8,10 @@ const { AnalysisError } = require("../analytics/errors");
 const { AppError, notFound, conflict, unprocessable } = require("../utils/AppError");
 const { paginate, pageMeta } = require("../utils/http");
 const logger = require("../utils/logger");
+const { findOwnConversation, titleFromQuestion } = require("./conversation.service");
+
+// Earlier turns sent to the model as context. Questions, methods and column names only.
+const MAX_CONTEXT_TURNS = 3;
 
 const AI_DISCLOSURE = {
   provider: "Z.ai",
@@ -29,6 +33,16 @@ const analysisView = (a) => ({
   analysisType: a.analysisType,
   datasetId: a.datasetId,
   userId: a.userId,
+  conversationId: a.conversationId || null,
+  followUpOfId: a.followUpOfId || null,
+  // Present for turns in a conversation: whether earlier turns shaped this question.
+  context: a.conversationId
+    ? {
+        followUp: Boolean(a.followUpOfId),
+        basedOn: a.followUpOf ? { id: a.followUpOf.id, question: a.followUpOf.question } : null,
+        separateAnalysis: !a.followUpOfId,
+      }
+    : null,
   createdAt: a.createdAt,
   updatedAt: a.updatedAt,
   errorMessage: a.status === "FAILED" ? a.errorMessage : undefined,
@@ -40,12 +54,20 @@ const analysisView = (a) => ({
   visualizationData: a.result ? a.result.visualizationData : null,
 });
 
-async function createAnalysis(auth, { datasetId, question }) {
+async function createAnalysis(auth, { datasetId, question, conversationId }) {
   const analysis = await withTenant(
     auth.organizationId,
     async (tx) => {
       const dataset = await findActiveDataset(tx, auth, datasetId);
       if (dataset.status !== "READY") throw unprocessable("The dataset is not ready for analysis");
+      let conversation = null;
+      if (conversationId) {
+        // Only the caller's own conversation in this organisation. Anything else is a 404.
+        conversation = await findOwnConversation(tx, auth, conversationId);
+        if (conversation.datasetId !== dataset.id) {
+          throw unprocessable("This conversation is about a different dataset. Start a new conversation for this dataset.");
+        }
+      }
       const created = await tx.analysis.create({
         data: {
           organizationId: auth.organizationId,
@@ -53,8 +75,15 @@ async function createAnalysis(auth, { datasetId, question }) {
           userId: auth.userId,
           question,
           status: "PENDING",
+          conversationId: conversation ? conversation.id : null,
         },
       });
+      if (conversation) {
+        await tx.conversation.updateMany({
+          where: { id: conversation.id, organizationId: auth.organizationId, userId: auth.userId },
+          data: { updatedAt: new Date(), ...(conversation.title ? {} : { title: titleFromQuestion(question) }) },
+        });
+      }
       await recordAudit(tx, {
         organizationId: auth.organizationId,
         userId: auth.userId,
@@ -86,7 +115,8 @@ async function executeAnalysis(auth, analysisId) {
     });
     if (!dataset) throw unprocessable("The dataset is no longer available for analysis");
     await tx.analysis.update({ where: { id: analysis.id }, data: { status: "PROCESSING", errorMessage: null } });
-    return { analysis, dataset };
+    const previousTurns = analysis.conversationId ? await loadPreviousTurns(tx, auth, analysis) : [];
+    return { analysis, dataset, previousTurns };
   }, auth.userId);
 
   try {
@@ -99,14 +129,33 @@ async function executeAnalysis(auth, analysisId) {
       uniqueCount: c.uniqueCount,
     }));
 
-    const { plan, rationale } = await recommendAnalysis({ question: context.analysis.question, columns, table });
+    const { plan, rationale, followUp } = await recommendAnalysis({
+      question: context.analysis.question,
+      columns,
+      table,
+      previousTurns: context.previousTurns.map((t) => t.prompt),
+    });
     const analysis = runAnalysis(plan, table, columns);
     analysis.methodology.aiDisclosure = { ...AI_DISCLOSURE, rationale };
+    // The most recent earlier turn, when the model says it resolved the question with earlier turns.
+    const basedOn = followUp && context.previousTurns.length ? context.previousTurns[context.previousTurns.length - 1] : null;
+    if (context.analysis.conversationId) {
+      analysis.methodology.conversationContext = {
+        followUp: Boolean(basedOn),
+        basedOnAnalysisId: basedOn ? basedOn.id : null,
+        turnsProvided: context.previousTurns.length,
+      };
+    }
 
     const interpretation = await interpretResults({ question: context.analysis.question, analysis }).catch((err) => {
       logger.warn("Interpretation step failed", { code: err && err.code });
-      return { text: null, reason: "AI interpretation was unavailable" };
+      return { text: null, reason: "AI interpretation was unavailable", attempts: 1 };
     });
+    analysis.methodology.interpretationCheck = {
+      passed: Boolean(interpretation.text),
+      attempts: interpretation.attempts || 0,
+      ...(interpretation.text ? {} : { reason: interpretation.reason }),
+    };
     if (!interpretation.text) {
       analysis.limitations.push(`Interpretation not generated: ${interpretation.reason}. Review the statistics directly.`);
     }
@@ -135,7 +184,12 @@ async function executeAnalysis(auth, analysisId) {
       });
       await tx.analysis.update({
         where: { id: context.analysis.id },
-        data: { status: "COMPLETED", analysisType: analysis.analysisType, errorMessage: null },
+        data: {
+          status: "COMPLETED",
+          analysisType: analysis.analysisType,
+          errorMessage: null,
+          followUpOfId: basedOn ? basedOn.id : null,
+        },
       });
       await recordAudit(tx, {
         organizationId: auth.organizationId,
@@ -169,11 +223,38 @@ async function executeAnalysis(auth, analysisId) {
   return getAnalysis(auth, context.analysis.id);
 }
 
+/**
+ * Up to MAX_CONTEXT_TURNS completed turns before this one in the same conversation, oldest first.
+ * The conversation id comes from the stored analysis, which was linked only after an ownership check.
+ */
+async function loadPreviousTurns(tx, auth, analysis) {
+  const rows = await tx.analysis.findMany({
+    where: {
+      organizationId: auth.organizationId,
+      conversationId: analysis.conversationId,
+      status: "COMPLETED",
+      createdAt: { lt: analysis.createdAt },
+      id: { not: analysis.id },
+    },
+    orderBy: { createdAt: "desc" },
+    take: MAX_CONTEXT_TURNS,
+    select: { id: true, question: true, analysisType: true, result: { select: { methodology: true } } },
+  });
+  return rows.reverse().map((r) => ({
+    id: r.id,
+    prompt: {
+      question: r.question,
+      analysisType: r.analysisType,
+      variables: (r.result && r.result.methodology && r.result.methodology.variables) || {},
+    },
+  }));
+}
+
 async function getAnalysis(auth, id) {
   return withTenant(auth.organizationId, async (tx) => {
     const analysis = await tx.analysis.findFirst({
       where: { id, organizationId: auth.organizationId },
-      include: { result: true },
+      include: { result: true, followUpOf: { select: { id: true, question: true } } },
     });
     if (!analysis) throw notFound("Analysis not found");
     return analysisView(analysis);
@@ -188,7 +269,13 @@ async function listAnalyses(auth, query) {
       ...(query.datasetId ? { datasetId: query.datasetId } : {}),
     };
     const [items, total] = await Promise.all([
-      tx.analysis.findMany({ where, orderBy: { createdAt: "desc" }, skip, take, include: { result: true } }),
+      tx.analysis.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip,
+        take,
+        include: { result: true, followUpOf: { select: { id: true, question: true } } },
+      }),
       tx.analysis.count({ where }),
     ]);
     return { items: items.map(analysisView), meta: pageMeta({ page, pageSize }, total) };

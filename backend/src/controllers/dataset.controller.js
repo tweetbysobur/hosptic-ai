@@ -22,6 +22,7 @@ module.exports = {
   }, 201),
   list: wrap((req) => service.listDatasets(req.auth, req.query)),
   get: wrap((req) => service.getDataset(req.auth, req.params.id)),
+  update: wrap((req) => service.updateDataset(req.auth, req.params.id, req.body)),
   remove: wrap((req) => service.deleteDataset(req.auth, req.params.id)),
   preview: wrap((req) => service.previewDataset(req.auth, req.params.id, req.query.limit)),
   quality: wrap((req) => service.getQuality(req.auth, req.params.id)),

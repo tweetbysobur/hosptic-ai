@@ -14,6 +14,8 @@ const intentSchema = z
       })
       .strict(),
     rationale: z.string().max(1000).optional(),
+    // Set when the model resolved the question with earlier turns of the conversation.
+    followUp: z.boolean().optional(),
   })
   .strict();
 

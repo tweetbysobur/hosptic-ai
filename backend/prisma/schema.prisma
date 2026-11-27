@@ -62,6 +62,7 @@ model Organization {
   analyses    Analysis[]
   reports     Report[]
   auditLogs   AuditLog[]
+  conversations Conversation[]
 }
 
 model User {
@@ -77,6 +78,7 @@ model User {
   datasets      Dataset[]      @relation("DatasetUploader")
   analyses      Analysis[]
   reports       Report[]       @relation("ReportGenerator")
+  conversations Conversation[]
 }
 
 model Membership {
@@ -129,8 +131,9 @@ model Dataset {
 
   organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   uploadedBy   User            @relation("DatasetUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
-  columns      DatasetColumn[]
-  analyses     Analysis[]
+  columns       DatasetColumn[]
+  analyses      Analysis[]
+  conversations Conversation[]
 
   @@index([organizationId, status, createdAt])
 }
@@ -162,17 +165,42 @@ model Analysis {
   analysisType   String?
   status         AnalysisStatus @default(PENDING)
   errorMessage   String?
+  conversationId String?        @db.Uuid
+  followUpOfId   String?        @db.Uuid
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
   organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   dataset      Dataset         @relation(fields: [datasetId], references: [id], onDelete: Restrict)
   user         User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  conversation Conversation?   @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  followUpOf   Analysis?       @relation("FollowUp", fields: [followUpOfId], references: [id], onDelete: SetNull)
+  followUps    Analysis[]      @relation("FollowUp")
   result       AnalysisResult?
   reports      Report[]
 
   @@index([organizationId, createdAt])
   @@index([organizationId, datasetId])
+  @@index([conversationId, createdAt])
+}
+
+/// An analysis thread. Private to the user who created it, inside one organisation.
+/// Each turn is an Analysis row with this conversationId.
+model Conversation {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  datasetId      String   @db.Uuid
+  title          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dataset      Dataset      @relation(fields: [datasetId], references: [id], onDelete: Restrict)
+  analyses     Analysis[]
+
+  @@index([organizationId, userId, updatedAt])
 }
 
 model AnalysisResult {

@@ -12,6 +12,34 @@ const publicUser = (user) => ({ id: user.id, fullName: user.fullName, email: use
 const publicOrganization = (org) => ({ id: org.id, name: org.name, slug: org.slug });
 
 /**
+ * Names and roles for a user's active memberships. Organization rows are visible only inside their
+ * own tenant context, so each name is read with that organisation set. Only organisations the user
+ * already belongs to are read. The list is ordered as login picks its default: oldest membership first.
+ */
+async function membershipSummaries(userId, memberships) {
+  const out = [];
+  for (const m of memberships) {
+    const org = await withTenant(
+      m.organizationId,
+      (tx) => tx.organization.findUnique({ where: { id: m.organizationId }, select: { id: true, name: true, slug: true } }),
+      userId
+    );
+    if (org) out.push({ id: org.id, name: org.name, slug: org.slug, role: m.role });
+  }
+  return out;
+}
+
+async function activeMemberships(userId) {
+  return withUser(userId, (tx) =>
+    tx.membership.findMany({
+      where: { userId, status: "ACTIVE" },
+      orderBy: { createdAt: "asc" },
+      select: { organizationId: true, role: true },
+    })
+  );
+}
+
+/**
  * Creates the user, the organisation and the initial ORGANIZATION_ADMIN membership
  * in one transaction. The organisation id is generated here so the tenant context
  * can be set before the insert, which the RLS policy requires.
@@ -50,6 +78,7 @@ async function register({ fullName, email, password, organizationName, organizat
     user: publicUser(created.user),
     organization: publicOrganization(created.organization),
     role: created.membership.role,
+    memberships: [{ ...publicOrganization(created.organization), role: created.membership.role }],
     session: {
       accessToken: signAccessToken({ userId, organizationId }),
       refreshToken: created.refreshToken,
@@ -68,13 +97,7 @@ async function login({ email, password, organizationId }) {
     throw unauthorized("Invalid email or password");
   }
 
-  const memberships = await withUser(user.id, (tx) =>
-    tx.membership.findMany({
-      where: { userId: user.id, status: "ACTIVE" },
-      orderBy: { createdAt: "asc" },
-      select: { organizationId: true, role: true },
-    })
-  );
+  const memberships = await activeMemberships(user.id);
   if (memberships.length === 0) {
     throw forbidden("This account has no active organisation membership");
   }
@@ -89,12 +112,15 @@ async function login({ email, password, organizationId }) {
   const organization = await withTenant(membership.organizationId, (tx) =>
     tx.organization.findUnique({ where: { id: membership.organizationId } })
   );
+  const summaries = await membershipSummaries(user.id, memberships);
   const session = await issueSession(user.id, membership.organizationId);
   return {
     user: publicUser(user),
     organization: publicOrganization(organization),
     role: membership.role,
+    // Kept for existing clients: organisation ids, present only with more than one membership.
     organizations: memberships.length > 1 ? memberships.map((m) => m.organizationId) : undefined,
+    memberships: summaries,
     session,
   };
 }
@@ -111,7 +137,8 @@ async function me(auth) {
   if (!user || !organization) {
     throw new AppError(404, "Account not found", "NOT_FOUND");
   }
-  return { user: publicUser(user), organization: publicOrganization(organization), role: auth.role };
+  const memberships = await membershipSummaries(auth.userId, await activeMemberships(auth.userId));
+  return { user: publicUser(user), organization: publicOrganization(organization), role: auth.role, memberships };
 }
 
 module.exports = { register, login, me };

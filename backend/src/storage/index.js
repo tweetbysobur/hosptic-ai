@@ -102,12 +102,20 @@ class S3Storage {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: assertKey(key) }));
   }
 
-  async signedUrl(key, expiresInSeconds = 300) {
+  /**
+   * Presigned GET. contentDisposition and contentType become response-content-* overrides,
+   * which are part of the signature, so the browser saves the file under its original name.
+   */
+  async signedUrl(key, expiresInSeconds = 300, { contentDisposition, contentType } = {}) {
     const { GetObjectCommand } = require("@aws-sdk/client-s3");
     const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
-    return getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: assertKey(key) }), {
-      expiresIn: expiresInSeconds,
+    const command = new GetObjectCommand({
+      Bucket: this.bucket,
+      Key: assertKey(key),
+      ...(contentDisposition ? { ResponseContentDisposition: contentDisposition } : {}),
+      ...(contentType ? { ResponseContentType: contentType } : {}),
     });
+    return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
   }
 }
 
