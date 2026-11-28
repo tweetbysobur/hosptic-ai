@@ -294,18 +294,19 @@ table.ds-table tbody tr:hover { background: var(--bg); }
 /* ------------------------------------------------------- landing: hero */
 .hero-scene { position: relative; overflow: hidden; margin-top: -64px; background: #f9d6b9; }
 .hero-art { position: absolute; inset: 0; width: 100%; height: 100%; }
-/* Keeps the headline side readable and lets the scene settle into the page colour below. */
+/* A soft light pool behind the centred headline, settling into the page colour below. */
 .hero-veil {
   position: absolute; inset: 0; pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(248, 245, 243, 0.82) 0%, rgba(248, 245, 243, 0.55) 38%, rgba(248, 245, 243, 0) 62%),
-    linear-gradient(180deg, rgba(248, 245, 243, 0) 80%, #f8f5f3 100%);
+    radial-gradient(ellipse 62% 46% at 50% 30%, rgba(252, 247, 244, 0.9) 0%, rgba(252, 247, 244, 0.62) 45%, rgba(252, 247, 244, 0) 100%),
+    linear-gradient(180deg, rgba(248, 245, 243, 0.35) 0%, rgba(248, 245, 243, 0) 30%, rgba(248, 245, 243, 0) 80%, #f8f5f3 100%);
 }
 @media (max-width: 767px) {
   .hero-art { left: -60%; width: 160%; }
   .hero-veil {
     background:
-      linear-gradient(180deg, rgba(248, 245, 243, 0.8) 0%, rgba(248, 245, 243, 0.5) 44%, rgba(248, 245, 243, 0) 64%, rgba(248, 245, 243, 0) 86%, #f8f5f3 100%);
+      radial-gradient(ellipse 95% 50% at 50% 30%, rgba(252, 247, 244, 0.92) 0%, rgba(252, 247, 244, 0.7) 50%, rgba(252, 247, 244, 0) 100%),
+      linear-gradient(180deg, rgba(248, 245, 243, 0) 75%, #f8f5f3 100%);
   }
 }
 
@@ -798,3 +799,36 @@ button.ds-row-name:hover { color: var(--brand-ink); }
   .composer-bar .send { flex-shrink: 0; margin-left: auto; }
   .ds-back { min-height: 36px; padding: 6px 0; }
 }
+
+/* ------------------------------------------- landing: panels and cards */
+.land-panel {
+  padding: clamp(28px, 5vw, 56px);
+  border-radius: 28px;
+  background: linear-gradient(160deg, #fff6f4 0%, #fdeef0 100%);
+  border: 1px solid #f6e3e3;
+}
+.step-card {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start;
+  padding: 22px 20px 20px; border-radius: 18px; background: #fff;
+  border: 1px solid #f3e6e4; box-shadow: 0 10px 24px -18px rgba(37, 42, 52, 0.35);
+}
+.step-num { position: absolute; top: 16px; right: 18px; font-size: 13px; font-weight: 800; color: #c9c3c1; }
+.hl-card {
+  display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  padding: 26px 24px 0; border-radius: 24px;
+  background: linear-gradient(165deg, #fff7f5 0%, #fdeef0 100%);
+  border: 1px solid #f6e3e3;
+}
+#security.hl-card { padding-bottom: 24px; }
+/* A small dark-bezel screen holding a real Hosptic capture, cut off at the card edge. */
+.hl-screen {
+  margin: auto -4px 0; padding: 8px 8px 0; height: 196px; flex-shrink: 0; overflow: hidden;
+  background: #16181c; border-radius: 14px 14px 0 0;
+  box-shadow: 0 -2px 0 0 #cfd2d7 inset, 0 14px 30px -16px rgba(37, 42, 52, 0.5);
+}
+/* Full height, cropped from the top left, so text stays readable at card size. */
+.hl-screen img {
+  display: block; height: 100%; width: 100%; object-fit: cover; object-position: left top;
+  border-radius: 7px 7px 0 0; background: #fff;
+}
+.hl-screen img.hl-zoom { width: auto; max-width: none; }

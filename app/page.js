@@ -3,7 +3,7 @@ import SiteFooter from "@/components/layouts/SiteFooter";
 import Hero from "@/components/sections/Hero";
 import Product from "@/components/sections/Product";
 import HowItWorks from "@/components/sections/HowItWorks";
-import Privacy from "@/components/sections/Privacy";
+import Highlights from "@/components/sections/Highlights";
 import FinalCta from "@/components/sections/FinalCta";
 
 export const metadata = {
@@ -21,9 +21,9 @@ export default function HomePage() {
       <SiteHeader />
       <main id="main">
         <Hero />
-        <Product />
         <HowItWorks />
-        <Privacy />
+        <Product />
+        <Highlights />
         <FinalCta />
       </main>
       <SiteFooter />

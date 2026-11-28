@@ -6,6 +6,8 @@
 @theme {
   --color-primary: #ff6082;
   --color-rose: #d94365;
+  --color-cta: #d23a5e;
+  --color-cta-hover: #bd3053;
   --color-canvas: #f8f5f3;
   --color-surface: #ffffff;
   --color-blush: #fff0f3;
