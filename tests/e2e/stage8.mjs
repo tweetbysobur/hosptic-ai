@@ -6,7 +6,7 @@
 //   E2E_MEMBER_EMAIL / E2E_MEMBER_PASSWORD   an account with its own organisation that is also a
 //                                            member of the benchmark organisation (two memberships)
 // Environment: E2E_BASE_URL, optional E2E_SCREENSHOTS, E2E_PLAYWRIGHT, E2E_CHROMIUM, E2E_PHASES
-// (comma separated: onboarding, auth, conversations, datasets, reports, responsive).
+// (comma separated: onboarding, auth, viewer, conversations, datasets, reports, responsive).
 // The onboarding phase registers one new account and organisation through the form, to prove
 // organisation creation still works. It runs only when listed in E2E_PHASES.
 // The member's role in the benchmark organisation is changed during the run and set back to
@@ -112,6 +112,7 @@ try {
   ({ ctx: adminCtx, page: adminPage } = await newPage());
 
   // ------------------------------------------------------------------ onboarding
+  let joinButtonStyle = null;
   if (PHASES.includes("onboarding")) {
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       const { ctx, page } = await newPage({ width: w, height: h });
@@ -126,6 +127,15 @@ try {
       const text = await page.locator("main").textContent();
       check(`${w}px: joining explains that an administrator adds the account, with no invitation form`, text.includes("administrator adds you") && (await page.locator("input").count()) === 0 && (await page.locator("a[href='/login']:has-text('Sign in')").count()) >= 1);
       check(`${w}px: the join screen has no horizontal overflow`, (await overflow(page)) <= 0);
+      if (w === 1440) {
+        const look = (el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color, c.height, c.borderRadius, c.fontSize, c.fontWeight, c.width].join(" "); };
+        joinButtonStyle = await page.locator("main a[href='/login']:has-text('Sign in')").evaluate(look);
+        const sp = await newPage();
+        await sp.page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+        const signInStyle = await sp.page.locator("button[type=submit]").evaluate(look);
+        await sp.ctx.close();
+        check("the join page's Sign in button matches the sign-in page button", joinButtonStyle === signInStyle, `${joinButtonStyle} | ${signInStyle}`);
+      }
       await shot(page, `ob-${w}-2-join`);
       await page.click("button:has-text('All options')");
       await page.click("button:has-text('Create an organisation')");
@@ -233,6 +243,92 @@ try {
     await fifth.ctx.close();
   } else {
     await signInTo(adminPage, admin);
+  }
+
+  // ------------------------------------------------------------------ viewer
+  if (PHASES.includes("viewer")) {
+    // Two reports: one by the administrator, one by the member while still a Researcher, so the
+    // Viewer check also covers a report the Viewer generated before their role changed.
+    const analyses = (await pageApi(adminPage, "GET", "/analysis?pageSize=100")).json.data.items.filter((a) => a.status === "COMPLETED");
+    const created = [];
+    const adminReport = (await pageApi(adminPage, "POST", "/reports", { analysisId: analyses[0].id, title: "Viewer check, administrator report" })).json.data;
+    created.push(adminReport.id);
+    const rp = await newPage();
+    await signInTo(rp.page, member, BENCH);
+    const ownReport = (await pageApi(rp.page, "POST", "/reports", { analysisId: analyses[1 % analyses.length].id, title: "Viewer check, own report" })).json.data;
+    created.push(ownReport.id);
+    await rp.ctx.close();
+    await setMemberRole(adminPage, "VIEWER");
+    try {
+      const { ctx, page } = await newPage();
+      const writes = [];
+      page.on("request", (r) => { if (["PATCH", "DELETE", "POST"].includes(r.method()) && /\/api\/v1\/(reports|datasets|conversations|organization)/.test(r.url())) writes.push(`${r.method()} ${new URL(r.url()).pathname}`); });
+      await signInTo(page, member, BENCH);
+      check("viewer signs in to the benchmark organisation as a Viewer", (await page.locator(".sb-org-meta").textContent()) === "Viewer");
+      check("viewer sees no New analysis or Conversations", (await page.locator(".sb-new").count()) === 0 && (await page.locator(".sb-link:has-text('Conversations')").count()) === 0);
+      await goto(page, "Reports");
+      await page.waitForSelector("ul[aria-label='Reports'] > li");
+      const rows = page.locator("ul[aria-label='Reports'] > li");
+      const n = await rows.count();
+      const titles = await page.locator(".ds-row-name").allTextContents();
+      check("viewer can see the organisation's reports", n >= 2 && titles.includes("Viewer check, administrator report") && titles.includes("Viewer check, own report"), `${n} reports`);
+      let menuItems = [];
+      for (let i = 0; i < n; i++) {
+        const toggle = rows.nth(i).locator(".row-menu > .icon-btn");
+        await toggle.click();
+        menuItems.push(...(await page.locator(".row-menu-item").allTextContents()).map((t) => t.trim()));
+        if (i === 0) await shot(page, "viewer-1-report-menu");
+        await toggle.click();
+      }
+      check("no report menu offers Rename or Delete", !menuItems.some((t) => /rename|delete/i.test(t)), [...new Set(menuItems)].join(", "));
+      check("report menus keep the read actions", menuItems.includes("View PDF") && menuItems.includes("Download PDF"));
+      const pageText = await page.locator("main").textContent();
+      check("no rename or delete control anywhere on the Reports page", (await page.locator("main [aria-label^='Rename'], main [aria-label^='Delete'], main button:has-text('Rename'), main button:has-text('Delete')").count()) === 0 && !/Delete report/.test(pageText));
+      // Detail page of the Viewer's own earlier report.
+      await page.click(".ds-row-name:has-text('Viewer check, own report')");
+      await page.waitForSelector(".rp-detail h1");
+      await page.waitForSelector(".rp-pdf, .rp-compact, .notice", { timeout: 30000 });
+      check("report page has no Rename or Delete controls", (await page.locator(".ds-detail-actions [aria-label^='Rename'], .ds-detail-actions [aria-label^='Delete'], .ds-detail-actions button:has-text('Rename'), .ds-detail-actions button:has-text('Delete')").count()) === 0, (await page.locator(".ds-detail-actions").textContent()).trim());
+      check("report page shows the PDF to the Viewer", (await page.locator(".rp-pdf, .rp-compact").count()) === 1);
+      await shot(page, "viewer-2-report-detail");
+      const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.click(".ds-detail-actions button:has-text('Download PDF')")]);
+      check("viewer can download the PDF", dl.suggestedFilename() === "Viewer check, own report.pdf", dl.suggestedFilename());
+      // Keyboard path: tab through every focusable control on the report page.
+      const labels = [];
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press("Tab");
+        labels.push(await page.evaluate(() => { const el = document.activeElement; return (el?.getAttribute("aria-label") || el?.textContent || "").trim().slice(0, 40); }));
+      }
+      check("no rename or delete control is reachable by keyboard", !labels.some((t) => /rename|delete/i.test(t)));
+      // Other administrator-only controls.
+      await goto(page, "Datasets");
+      await page.waitForSelector(".ds-row");
+      const dsMenu = [];
+      for (let i = 0; i < await page.locator(".ds-row .row-menu > .icon-btn").count(); i++) {
+        const toggle = page.locator(".ds-row .row-menu > .icon-btn").nth(i);
+        await toggle.click();
+        dsMenu.push(...(await page.locator(".row-menu-item").allTextContents()).map((t) => t.trim()));
+        await toggle.click();
+      }
+      check("viewer has no Upload, Rename or Delete on datasets", (await page.locator("button:has-text('Upload dataset')").count()) === 0 && !dsMenu.some((t) => /rename|delete/i.test(t)), [...new Set(dsMenu)].join(", ") || "no menu items");
+      await goto(page, "Settings");
+      await page.waitForSelector(".st-nav-item");
+      const sections = await page.locator(".st-nav-item").allTextContents();
+      check("viewer has no Members settings", !sections.some((t) => /Members/.test(t)), sections.join(", "));
+      await shot(page, "viewer-3-settings");
+      check("the Viewer's session made no write requests", writes.length === 0, writes.join(", "));
+      // The backend refuses the same actions when sent from the Viewer's own session.
+      const rename = await pageApi(page, "PATCH", `/reports/${ownReport.id}`, { title: "Renamed by a viewer" });
+      const del = await pageApi(page, "DELETE", `/reports/${adminReport.id}`);
+      const after = await pageApi(adminPage, "GET", "/reports");
+      const stillThere = after.json.data.items.filter((r) => created.includes(r.id));
+      check("backend refuses a Viewer renaming or deleting a report", rename.status === 403 && del.status === 403, `rename ${rename.status}, delete ${del.status}`);
+      check("both reports are unchanged after the refused requests", stillThere.length === 2 && stillThere.some((r) => r.title === "Viewer check, own report"));
+      await ctx.close();
+    } finally {
+      await setMemberRole(adminPage, "RESEARCHER");
+      for (const id of created) await pageApi(adminPage, "DELETE", `/reports/${id}`);
+    }
   }
 
   // ------------------------------------------------------------------ conversations
