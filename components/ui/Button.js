@@ -5,7 +5,7 @@ const BASE =
 
 const VARIANTS = {
   // #D23A5E keeps white text at 4.66:1. Pure coral would be 2.9:1.
-  primary: "bg-cta text-white shadow-[0_8px_20px_-8px_rgba(210,58,94,0.55)] hover:bg-cta-hover",
+  primary: "bg-cta text-white hover:bg-cta-hover",
   secondary: "border border-line bg-surface text-ink hover:border-primary/50 hover:bg-blush",
   outline: "border border-cta/70 bg-surface/70 text-cta hover:bg-blush",
   ghost: "text-ink-2 hover:text-ink",

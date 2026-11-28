@@ -39,7 +39,6 @@ export default function SiteHeader() {
 
         <div className="hidden items-center gap-2.5 lg:flex">
           <Button href="/login" variant="outline" size="sm">Sign In</Button>
-          <Button href="/register" variant="primary" size="sm">Get Started</Button>
         </div>
 
         <button

@@ -804,27 +804,24 @@ button.ds-row-name:hover { color: var(--brand-ink); }
 .land-panel {
   padding: clamp(28px, 5vw, 56px);
   border-radius: 28px;
-  background: linear-gradient(160deg, #fff6f4 0%, #fdeef0 100%);
-  border: 1px solid #f6e3e3;
+  background: #fff0f3;
 }
 .step-card {
   position: relative; display: flex; flex-direction: column; align-items: flex-start;
   padding: 22px 20px 20px; border-radius: 18px; background: #fff;
-  border: 1px solid #f3e6e4; box-shadow: 0 10px 24px -18px rgba(37, 42, 52, 0.35);
 }
-.step-num { position: absolute; top: 16px; right: 18px; font-size: 13px; font-weight: 800; color: #c9c3c1; }
 .hl-card {
   display: flex; flex-direction: column; min-width: 0; overflow: hidden;
   padding: 26px 24px 0; border-radius: 24px;
-  background: linear-gradient(165deg, #fff7f5 0%, #fdeef0 100%);
-  border: 1px solid #f6e3e3;
+  background: #fff;
+  border: 1px solid #eae5e3;
 }
 #security.hl-card { padding-bottom: 24px; }
 /* A small dark-bezel screen holding a real Hosptic capture, cut off at the card edge. */
 .hl-screen {
   margin: auto -4px 0; padding: 8px 8px 0; height: 196px; flex-shrink: 0; overflow: hidden;
   background: #16181c; border-radius: 14px 14px 0 0;
-  box-shadow: 0 -2px 0 0 #cfd2d7 inset, 0 14px 30px -16px rgba(37, 42, 52, 0.5);
+  box-shadow: 0 -2px 0 0 #cfd2d7 inset;
 }
 /* Full height, cropped from the top left, so text stays readable at card size. */
 .hl-screen img {

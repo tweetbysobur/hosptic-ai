@@ -1,5 +1,4 @@
 import Icon from "@/components/ui/Icon";
-import Eyebrow from "@/components/sections/Eyebrow";
 import MacBook from "@/components/landing/MacBook";
 import { FEATURES } from "@/lib/landing-content";
 
@@ -8,8 +7,7 @@ export default function Product() {
     <section id="product" aria-labelledby="product-title" className="scroll-mt-20 px-4 pb-16 sm:px-8 sm:pb-24">
       <div className="land-panel mx-auto grid max-w-[1200px] items-center gap-12 lg:grid-cols-[0.85fr_1.15fr]">
         <div>
-          <Eyebrow>{FEATURES.eyebrow}</Eyebrow>
-          <h2 id="product-title" className="mt-3 text-balance text-[28px] font-extrabold leading-[1.12] tracking-[-0.025em] text-ink sm:text-[38px]">
+          <h2 id="product-title" className="text-balance text-[28px] font-extrabold leading-[1.12] tracking-[-0.025em] text-ink sm:text-[38px]">
             {FEATURES.title}
           </h2>
           <p className="mt-4 text-[16px] leading-[1.6] text-ink-2">{FEATURES.description}</p>
@@ -27,10 +25,10 @@ export default function Product() {
         </div>
         <div className="min-w-0">
           <MacBook
-            src="/landing/analytics-box.webp"
+            src="/landing/analytics-scatter.webp"
             width={1544}
-            height={798}
-            alt="Box plot of length of stay for vaginal, caesarean and assisted deliveries, with caesarean highlighted as the highest."
+            height={800}
+            alt="Scatter plot of birth weight against maternal age, one dot per delivery."
           />
         </div>
       </div>
