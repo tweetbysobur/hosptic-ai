@@ -12,7 +12,7 @@ const STARTER_ICONS = { compare: GitCompareArrows, distribution: ChartNoAxesColu
 
 const TYPE_SHORT = { numeric: "123", binary: "y/n", categorical: "abc", date: "date", text: "txt" };
 
-export default function Workspace({ conversation, datasets, selectedDatasets, onDatasetsChange, onAsk, pending, error, onRetry, onRename, onDelete, onOpenReport, onDownloadReport, onCreateReport = null, reports = [], ready, preview = false, singleDataset = false, datasetsLoaded = true, onOpenDatasets = null }) {
+export default function Workspace({ conversation, datasets, selectedDatasets, onDatasetsChange, onAsk, pending, error, onRetry, onRename, onDelete, onOpenReport, onDownloadReport, onCreateReport = null, reports = [], ready, preview = false, singleDataset = false, datasetsLoaded = true, onOpenDatasets = null, composerNote = null, composerLocked = false, deleteBody = null, onReloadThread = null }) {
   const confirm = useConfirm();
   const [text, setText] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -46,9 +46,13 @@ export default function Workspace({ conversation, datasets, selectedDatasets, on
     return () => document.removeEventListener("mousedown", close);
   }, [pickerOpen]);
 
+  const loadingThread = conversation?.threadStatus === "loading" && messages.length === 0;
+  const threadFailed = conversation?.threadStatus === "error" && messages.length === 0;
+  const locked = composerLocked || loadingThread || threadFailed;
+
   const submit = (q) => {
     const value = (q ?? text).trim();
-    if (preview || !value || pending) return;
+    if (preview || !value || pending || locked) return;
     if (!selectedDatasets.length) { setPickerOpen(true); return; }
     onAsk(value);
     if (q === undefined) setText("");
@@ -92,7 +96,7 @@ export default function Workspace({ conversation, datasets, selectedDatasets, on
       <div className="composer" ref={pickerRef}>
         {pickerOpen && (
           <div className="popover" role="dialog" aria-label="Choose datasets">
-            <div className="popover-label">{singleDataset ? "Choose a dataset" : "Choose datasets"}</div>
+            <div className="popover-label">{conversation ? "Another dataset starts a new conversation" : singleDataset ? "Choose a dataset" : "Choose datasets"}</div>
             {datasets.map((d) => {
               const on = selectedDatasets.includes(d.id);
               return (
@@ -122,27 +126,28 @@ export default function Workspace({ conversation, datasets, selectedDatasets, on
           }}
           autoFocus={!preview}
           readOnly={preview}
+          disabled={locked && !preview}
         />
         <div className="composer-bar">
           {selectedDatasets.map((id) => (
             <span className="ds-chip" key={id}>
-              <span className="ds-chip-name">{dsById[id]?.name || id}</span>
-              <button onClick={() => toggleDataset(id)} aria-label={`Remove ${dsById[id]?.name || id}`}><X size={12} /></button>
+              <span className="ds-chip-name">{dsById[id]?.name || conversation?.dataset?.name || "Dataset"}</span>
+              {!conversation && <button onClick={() => toggleDataset(id)} aria-label={`Remove ${dsById[id]?.name || "dataset"}`}><X size={12} /></button>}
             </span>
           ))}
-          <button className="add-ds" onClick={() => setPickerOpen((o) => !o)} aria-expanded={pickerOpen}>
-            <Plus size={13} /> {selectedDatasets.length ? "Dataset" : "Choose a dataset"}
+          <button className="add-ds" onClick={() => setPickerOpen((o) => !o)} aria-expanded={pickerOpen} disabled={locked && !composerLocked}>
+            <Plus size={13} /> {conversation ? "New dataset" : selectedDatasets.length ? "Dataset" : "Choose a dataset"}
           </button>
           <button className="btn ghost" style={{ height: 28, fontSize: 12.5 }} onClick={() => setVarsOpen((o) => !o)} aria-pressed={varsOpen}>
             <Variable size={14} /> <span className="hide-sm">Variables</span>
           </button>
-          <button className="send" onClick={() => submit()} disabled={preview || !text.trim() || !!pending} aria-label="Send question">
+          <button className="send" onClick={() => submit()} disabled={preview || locked || !text.trim() || !!pending} aria-label="Send question">
             <ArrowUp size={17} strokeWidth={2.25} />
           </button>
         </div>
       </div>
-      {messages.length > 0 && primary && (
-        <p className={`composer-note ${scrolled ? "is-hidden" : ""}`}>Each question is analysed on its own against {primary.name}. Name the columns you mean in follow-ups.</p>
+      {conversation && composerNote && (
+        <p className={`composer-note ${scrolled ? "is-hidden" : ""}`}>{composerNote}</p>
       )}
     </div>
   );
@@ -171,12 +176,26 @@ export default function Workspace({ conversation, datasets, selectedDatasets, on
             </div>
             <div className="ws-actions">
               <button className="icon-btn" onClick={() => { setTitleDraft(conversation.title); setEditing(true); }} aria-label="Rename conversation" title="Rename"><Pencil size={15} strokeWidth={1.75} /></button>
-              <button className="icon-btn" onClick={async () => { if (await confirm({ title: "Delete this conversation?", body: "Its analyses are removed from this device. This cannot be undone.", confirmLabel: "Delete", tone: "danger" })) onDelete(); }} aria-label="Delete conversation" title="Delete"><Trash2 size={15} strokeWidth={1.75} /></button>
+              <button className="icon-btn" onClick={async () => { if (await confirm({ title: "Delete this conversation?", body: deleteBody || "Its questions and answers are removed. This cannot be undone.", confirmLabel: "Delete conversation", tone: "danger" })) onDelete(); }} aria-label="Delete conversation" title="Delete"><Trash2 size={15} strokeWidth={1.75} /></button>
             </div>
           </header>
         )}
 
-        {messages.length === 0 && !pending ? (
+        {loadingThread ? (
+          <div className="thread"><div className="thread-inner" role="status" aria-label="Loading conversation">
+            <div className="sk sk-line" aria-hidden="true" /><div className="sk sk-row" aria-hidden="true" />
+          </div></div>
+        ) : threadFailed ? (
+          <div className="thread"><div className="thread-inner">
+            <div className="notice" role="alert">
+              <div className="notice-body">
+                <div className="notice-title">This conversation could not be loaded</div>
+                <div className="notice-text">{conversation.threadError || "Check your connection, then try again"}.</div>
+              </div>
+              {onReloadThread && <button type="button" className="btn" onClick={onReloadThread}>Try again</button>}
+            </div>
+          </div></div>
+        ) : messages.length === 0 && !pending ? (
           <div className="empty">
             <div className="empty-inner">
               <h1>What would you like to understand from your data?</h1>
@@ -201,12 +220,17 @@ export default function Workspace({ conversation, datasets, selectedDatasets, on
               {messages.map((m, i) =>
                 m.role === "user" ? (
                   // The first question is already the conversation title in the header.
-                  i === 0 && conversation && titleFrom(m.text) === conversation.title ? null : (
+                  i === 0 && conversation && titleFrom(m.text) === titleFrom(conversation.title || "") ? null : (
                     <Fragment key={m.id}>
                       {i > 0 && <hr className="turn-divider" aria-hidden="true" />}
                       <div className="msg-user">{m.text}</div>
+                      {m.context?.followUp && m.context.basedOn?.question && (
+                        <p className="msg-context" title={m.context.basedOn.question}>Follow-up to &ldquo;{m.context.basedOn.question}&rdquo;</p>
+                      )}
                     </Fragment>
                   )
+                ) : m.failed ? (
+                  <p key={m.id} className="msg-failed">Not answered: {String(m.failed).replace(/\.$/, "")}.</p>
                 ) : (
                   <Response
                     key={m.id}

@@ -21,9 +21,9 @@ test("analyses carry no invented follow-ups; the workspace builds them from the 
   assert.equal(r.analysisId, "a1");
 });
 
-test("the adapter exposes report creation and says conversations are not linked on the backend", () => {
+test("the adapter exposes report creation and says conversations carry context on the backend", () => {
   assert.equal(typeof liveAdapter.createReport, "function");
-  assert.equal(liveAdapter.capabilities.conversationContext, false);
+  assert.equal(liveAdapter.capabilities.conversationContext, true);
 });
 
 import { qualitySummary } from "../../lib/workspace/live-adapter.js";

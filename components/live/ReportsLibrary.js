@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Download, FileText, Search, RotateCcw, Plus, MoreHorizontal, Eye, Database, MessagesSquare, Loader2 } from "lucide-react";
+import { ArrowLeft, Download, FileText, Search, RotateCcw, Plus, MoreHorizontal, Eye, Database, MessagesSquare, Loader2, Pencil, Trash2 } from "lucide-react";
 import { plural } from "@/lib/format";
 import { relativeTime } from "@/lib/store";
 
@@ -34,7 +34,7 @@ function RowMenu({ name, items }) {
       {open && (
         <div className={`row-menu-pop ${up ? "up" : ""}`} role="menu">
           {items.map((it) => (
-            <button key={it.label} type="button" role="menuitem" className="row-menu-item" onClick={() => { setOpen(false); it.onClick(); }}>
+            <button key={it.label} type="button" role="menuitem" className={`row-menu-item ${it.danger ? "danger" : ""}`} onClick={() => { setOpen(false); it.onClick(); }}>
               <it.icon size={15} strokeWidth={1.75} aria-hidden="true" /> {it.label}
             </button>
           ))}
@@ -48,18 +48,21 @@ function RowMenu({ name, items }) {
 function useDownload(onDownload) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
+  const [done, setDone] = useState(null);
   const run = async (report) => {
     setBusy(report.id);
     setError(null);
+    setDone(null);
     try {
       await onDownload(report);
+      setDone({ id: report.id, name: report.fileName || `${report.title}.pdf` });
     } catch (e) {
       setError({ id: report.id, message: e?.message || "The report could not be downloaded" });
     } finally {
       setBusy(null);
     }
   };
-  return { busy, error, run };
+  return { busy, error, done, run };
 }
 
 const STATUS = { READY: ["Ready", ""], PENDING: ["Generating", "pending"], FAILED: ["Failed", "failed"] };
@@ -68,7 +71,7 @@ const created = (iso) => { const t = relativeTime(iso); return t === "Just now" 
 
 // The organisation's PDF reports. Each row comes from the backend report record plus the analysis
 // it was made from (question, method, dataset).
-export function ReportsLibrary({ reports, status, onRetry, datasetName, onOpen, onDownload, onNewAnalysis, onOpenDataset, findConversation }) {
+export function ReportsLibrary({ reports, status, onRetry, datasetName, onOpen, onDownload, onNewAnalysis, onOpenDataset, findConversation, canManage = () => false, onRename = null, onDelete = null }) {
   const [query, setQuery] = useState("");
   const [dataset, setDataset] = useState("all");
   const [period, setPeriod] = useState("any");
@@ -153,12 +156,15 @@ export function ReportsLibrary({ reports, status, onRetry, datasetName, onOpen, 
             {shown.map((r) => {
               const [label, tone] = STATUS[r.status] || STATUS.READY;
               const ready = r.status === "READY";
-              const conversation = findConversation?.(r.analysisId);
+              const conversation = findConversation?.(r.analysisId, r.conversationId);
+              const manage = canManage(r) && r.status !== "PENDING";
               const menu = [
                 ready && { label: "View PDF", icon: Eye, onClick: () => onOpen(r) },
                 ready && { label: "Download PDF", icon: Download, onClick: () => download.run(r) },
                 onOpenDataset && r.datasetId && datasetName(r.datasetId) !== "Deleted dataset" && { label: "Open dataset", icon: Database, onClick: () => onOpenDataset(r.datasetId) },
                 conversation && { label: "Open analysis", icon: MessagesSquare, onClick: () => conversation.open() },
+                manage && onRename && { label: "Rename", icon: Pencil, onClick: () => onRename(r) },
+                manage && onDelete && { label: "Delete report", icon: Trash2, danger: true, onClick: () => onDelete(r) },
               ].filter(Boolean);
               return (
                 <li key={r.id} className="ds-row">
@@ -171,6 +177,7 @@ export function ReportsLibrary({ reports, status, onRetry, datasetName, onOpen, 
                         <span className={`status-dot ${tone}`}>{label}</span>
                         <span>PDF</span>
                         <span title={r.created ? new Date(r.created).toLocaleString() : undefined}>{created(r.created)}</span>
+                        {r.generatedBy && <span>By {r.generatedBy}</span>}
                       </div>
                     </div>
                   </div>
@@ -183,6 +190,7 @@ export function ReportsLibrary({ reports, status, onRetry, datasetName, onOpen, 
                     {menu.length > 0 && <RowMenu name={r.title} items={menu} />}
                   </div>
                   {download.error?.id === r.id && <p className="rp-row-error" role="alert">{download.error.message}.</p>}
+                  {download.done?.id === r.id && <p className="rp-row-note" role="status">Downloaded {download.done.name}</p>}
                 </li>
               );
             })}
@@ -213,7 +221,7 @@ export function ReportsLibrary({ reports, status, onRetry, datasetName, onOpen, 
 }
 
 // One report: its facts and the PDF itself, shown in the page from the same file Download saves.
-export function ReportDetail({ report, adapter, datasetName, onBack, onDownload, onOpenDataset, conversation }) {
+export function ReportDetail({ report, adapter, datasetName, onBack, onDownload, onOpenDataset, conversation, canManage = false, onRename = null, onDelete = null }) {
   const download = useDownload(onDownload);
   const [file, setFile] = useState({ status: "loading", url: null, error: null });
   // Browsers report whether they can show PDFs in the page (false on most phones and in headless
@@ -244,6 +252,7 @@ export function ReportDetail({ report, adapter, datasetName, onBack, onDownload,
               {report.method && <div><dt>Method</dt><dd>{report.method}</dd></div>}
               {report.datasetId && <div><dt>Dataset</dt><dd>{datasetName(report.datasetId)}</dd></div>}
               <div><dt>Created</dt><dd>{dateLabel(report.created)}</dd></div>
+              {report.generatedBy && <div><dt>Author</dt><dd>{report.generatedBy}</dd></div>}
             </dl>
           </div>
           <div className="ds-detail-actions">
@@ -252,9 +261,12 @@ export function ReportDetail({ report, adapter, datasetName, onBack, onDownload,
             </button>
             {conversation && <button type="button" className="btn" onClick={conversation.open}><MessagesSquare size={14} /> Open analysis</button>}
             {onOpenDataset && report.datasetId && datasetName(report.datasetId) !== "Deleted dataset" && <button type="button" className="btn" onClick={() => onOpenDataset(report.datasetId)}><Database size={14} /> Open dataset</button>}
+            {canManage && onRename && report.status !== "PENDING" && <button type="button" className="icon-btn" onClick={() => onRename(report)} aria-label={`Rename ${report.title}`} title="Rename"><Pencil size={15} strokeWidth={1.75} /></button>}
+            {canManage && onDelete && report.status !== "PENDING" && <button type="button" className="icon-btn" onClick={() => onDelete(report)} aria-label={`Delete ${report.title}`} title="Delete"><Trash2 size={15} strokeWidth={1.75} /></button>}
           </div>
         </header>
         {download.error && <p className="ds-inline-error" role="alert">{download.error.message}.</p>}
+        {download.done && !download.error && <p className="ds-inline-note" role="status">Downloaded {download.done.name}</p>}
 
         <div className="rp-viewer">
           {file.status === "loading" && <div className="rp-viewer-state" role="status"><div className="sk rp-sk" /></div>}

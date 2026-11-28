@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Download, ShieldCheck, Trash2, RotateCcw, AlertTriangle, Info, CircleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, Download, ShieldCheck, Trash2, RotateCcw, AlertTriangle, Info, CircleAlert, Pencil } from "lucide-react";
 import { plural, fileSizeLabel } from "@/lib/format";
 
 const TYPE_LABEL = { NUMERIC: "Number", CATEGORICAL: "Category", BOOLEAN: "Yes / no", DATE: "Date", TEXT: "Text", EMPTY: "Empty" };
@@ -42,13 +42,15 @@ function LoadError({ error, onRetry, what }) {
   );
 }
 
-export default function DatasetDetail({ datasetId, adapter, permissions, onBack, onAnalyse, onDelete, canDelete = () => false, initialTab = "columns" }) {
+export default function DatasetDetail({ datasetId, adapter, permissions, onBack, onAnalyse, onDelete, canDelete = () => false, onRename = null, canRename = () => false, currentName = null, initialTab = "columns" }) {
   const [tab, setTab] = useState(TABS.some(([k]) => k === initialTab) ? initialTab : "columns");
   const [detail, retryDetail] = useResource(() => adapter.getDataset(datasetId), [datasetId]);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
+  const [downloadName, setDownloadName] = useState("");
 
-  const d = detail.data;
+  // A rename made from this page or the list shows at once, without reading the dataset again.
+  const d = detail.data && currentName && currentName !== detail.data.name ? { ...detail.data, name: currentName } : detail.data;
   const columns = useMemo(() => (d?.columns ? [...d.columns].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)) : []), [d]);
   const sensitive = columns.filter((c) => c.isSensitive).map((c) => c.name);
   const canPreview = !!permissions.previewRows;
@@ -56,9 +58,12 @@ export default function DatasetDetail({ datasetId, adapter, permissions, onBack,
   const download = async () => {
     setDownloading(true);
     setDownloadError("");
+    setDownloadName("");
     try {
-      const url = await adapter.datasetDownloadUrl(datasetId);
+      // The signed link tells the browser to save the file under its original name and type.
+      const { url, fileName } = await adapter.datasetDownload(datasetId);
       window.location.assign(url);
+      setDownloadName(fileName || d?.originalFileName || "");
     } catch (e) {
       setDownloadError(e.message || "The original file could not be downloaded");
     } finally {
@@ -99,10 +104,12 @@ export default function DatasetDetail({ datasetId, adapter, permissions, onBack,
               <div className="ds-detail-actions">
                 {onAnalyse && d.status === "READY" && <button type="button" className="btn primary" onClick={() => onAnalyse(d.id)}>Analyse <ArrowRight size={14} /></button>}
                 {canPreview && <button type="button" className="btn" onClick={download} disabled={downloading}><Download size={14} /> {downloading ? "Preparing…" : "Original file"}</button>}
+                {onRename && canRename(d) && <button type="button" className="icon-btn" onClick={() => onRename(d)} aria-label={`Rename ${d.name}`} title="Rename"><Pencil size={15} strokeWidth={1.75} /></button>}
                 {onDelete && canDelete(d) && <button type="button" className="icon-btn" onClick={() => onDelete(d)} aria-label={`Delete ${d.name}`} title="Delete"><Trash2 size={15} strokeWidth={1.75} /></button>}
               </div>
             </header>
             {downloadError && <p className="ds-inline-error" role="alert">{downloadError}.</p>}
+            {downloadName && !downloadError && <p className="ds-inline-note" role="status">Downloading {downloadName}</p>}
 
             {sensitive.length > 0 && (
               <div className="ds-privacy" role="note">

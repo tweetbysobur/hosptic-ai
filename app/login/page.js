@@ -1,7 +1,4 @@
-import Link from "next/link";
-import AuthLayout from "@/components/auth/AuthLayout";
-import LoginForm from "@/components/auth/LoginForm";
-import Notice from "@/components/auth/Notice";
+import LoginPanel from "@/components/auth/LoginPanel";
 import { apiConfigured } from "@/lib/api/config";
 import { safeNextPath } from "@/lib/auth/redirect";
 
@@ -24,16 +21,5 @@ export default async function LoginPage({ searchParams }) {
     : params?.reason === "expired" ? BANNERS.expired
     : null;
 
-  return (
-    <AuthLayout
-      title="Sign in to Hosptic"
-      description="Use your work email and password to open your organisation's workspace."
-      footer={<div className="flex flex-col gap-2"><p>New to Hosptic? <Link href="/register" className="font-semibold text-ink underline decoration-primary underline-offset-4 hover:text-rose">Create an account</Link></p></div>}
-    >
-      <div className="flex flex-col gap-5">
-        {banner && <Notice tone={banner.tone} title={banner.title}>{banner.text}</Notice>}
-        <LoginForm next={next} />
-      </div>
-    </AuthLayout>
-  );
+  return <LoginPanel next={next} banner={banner} />;
 }

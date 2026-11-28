@@ -15,7 +15,7 @@ const NAV = [
   { id: "settings", label: "Settings", icon: Settings2 },
 ];
 
-export default function Sidebar({ view, collapsed, onToggleCollapse, onNavigate, onNew, conversations, activeId, onOpenConversation, counts, onCloseDrawer, mode = "preview", canAnalyse = true, workspace = { name: "Hospital workspace", meta: "Member" } }) {
+export default function Sidebar({ view, collapsed, onToggleCollapse, onNavigate, onNew, conversations, conversationsStatus = "ready", activeId, onOpenConversation, counts, onCloseDrawer, mode = "preview", canAnalyse = true, workspace = { name: "Hospital workspace", meta: "Member" } }) {
   const recent = conversations.slice(0, 12);
   // The shortcut label is set after mount so server and client render the same text.
   const [shortcut, setShortcut] = useState("Ctrl K");
@@ -61,7 +61,7 @@ export default function Sidebar({ view, collapsed, onToggleCollapse, onNavigate,
       </nav>
 
       {canAnalyse && <div className="sb-recent hide-collapsed" aria-label="Recent analyses" role="group">
-        {recent.length === 0 && <div className="sb-empty">Your analyses will appear here.</div>}
+        {recent.length === 0 && <div className="sb-empty">{conversationsStatus === "loading" ? "Loading your conversations…" : conversationsStatus === "error" ? "Your conversations could not be loaded." : "Your analyses will appear here."}</div>}
         {recent.map((c) => (
           <button key={c.id} className="sb-item" aria-current={view === "chat" && c.id === activeId ? "true" : undefined} onClick={() => onOpenConversation(c.id)} title={c.title}>
             {c.title}

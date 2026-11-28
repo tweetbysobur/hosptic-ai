@@ -829,3 +829,22 @@ button.ds-row-name:hover { color: var(--brand-ink); }
   border-radius: 7px 7px 0 0; background: #fff;
 }
 .hl-screen img.hl-zoom { width: auto; max-width: none; }
+
+/* Stage 8: saved conversations, follow-up labels, save confirmations, rename dialogs. */
+.msg-context { align-self: flex-end; max-width: 80%; margin-top: -10px; font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg-failed { font-size: 13.5px; color: var(--ink-2); padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow-wrap: anywhere; }
+@media (max-width: 640px) { .msg-context { max-width: 92%; } }
+.app-toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70;
+  display: inline-flex; align-items: center; gap: 8px; max-width: calc(100vw - 32px);
+  padding: 10px 16px; border-radius: 999px; background: var(--ink); color: #fff;
+  font-size: 13.5px; font-weight: 600; box-shadow: var(--shadow-pop); animation: fade 160ms;
+}
+.app-toast .status-dot::before { background: var(--good); }
+.cv-section { margin-top: 28px; }
+.cv-section h2 { font-size: 15px; font-weight: 700; }
+.cv-section > p { margin-top: 4px; font-size: 13.5px; color: var(--ink-2); max-width: 640px; }
+.cv-section .list { margin-top: 12px; }
+.row-meta .cv-gone { color: var(--brand-ink); }
+.ds-inline-note { margin-top: 10px; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+.rp-row-note { flex-basis: 100%; margin: 0; padding-left: 32px; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
