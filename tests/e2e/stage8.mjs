@@ -535,6 +535,7 @@ try {
   if (PHASES.includes("reports")) {
     const page = adminPage;
     await page.reload({ waitUntil: "domcontentloaded" });
+    await page.click(".sb-new");
     await page.waitForSelector("#ask");
     await ask(page, "Does length of stay differ between delivery modes?");
     check("a question asked while conversations load keeps its title", ((await page.locator(".ws-title-text").textContent()) || "").startsWith("Does length of stay differ"), await page.locator(".ws-title-text").textContent());

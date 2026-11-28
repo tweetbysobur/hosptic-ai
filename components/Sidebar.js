@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, MessagesSquare, Database, FileText, Settings2, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { Plus, House, MessagesSquare, Database, FileText, Settings2, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import Link from "next/link";
 import Logo from "./Logo";
 import SignOutButton from "./auth/SignOutButton";
@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { initialsFrom } from "@/lib/format";
 
 const NAV = [
+  { id: "home", label: "Home", icon: House },
   { id: "conversations", label: "Conversations", icon: MessagesSquare },
   { id: "datasets", label: "Datasets", icon: Database },
   { id: "reports", label: "Reports", icon: FileText },

@@ -12,6 +12,7 @@ import { conversationMessages } from "@/lib/workspace/live-mapping";
 import { useSession } from "./auth/SessionProvider";
 import { ROLE_LABELS, permissionsFor, canDeleteDataset, canRenameDataset, canManageReport } from "@/lib/auth/session";
 import LiveHome from "./live/LiveHome";
+import Home from "./live/Home";
 import UploadDialog from "./live/UploadDialog";
 import DatasetDetail from "./live/DatasetDetail";
 import Settings from "./settings/Settings";
@@ -49,7 +50,8 @@ function WorkspaceShell({ adapter = liveAdapter }) {
 
   const [ready, setReady] = useState(false);
   // Roles that cannot run analyses (viewers) start on Datasets and never see analysis controls.
-  const [view, setView] = useState(permissions.runAnalyses ? "chat" : "datasets");
+  const [view, setView] = useState("home");
+  const [settingsSection, setSettingsSection] = useState("organisation");
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
 
@@ -123,6 +125,12 @@ function WorkspaceShell({ adapter = liveAdapter }) {
     .then((items) => { setReports(items); setReportsStatus("ready"); })
     .catch(() => setReportsStatus((s) => (s === "ready" ? "ready" : "error"))), [adapter]);
 
+  // The newest analyses in the organisation and the total, for Home.
+  const [analyses, setAnalyses] = useState({ status: "loading", items: [], total: 0 });
+  const loadAnalyses = useCallback(() => adapter.recentAnalyses(5)
+    .then((r) => setAnalyses({ status: "ready", ...r }))
+    .catch(() => setAnalyses((a) => (a.status === "ready" ? a : { status: "error", items: [], total: 0 }))), [adapter]);
+
   const loadConversationList = useCallback(() => {
     if (!permissions.conversations) return Promise.resolve();
     setConversationsStatus((s) => (s === "ready" ? "ready" : "loading"));
@@ -141,7 +149,7 @@ function WorkspaceShell({ adapter = liveAdapter }) {
       .catch(() => setConversationsStatus((s) => (s === "ready" ? "ready" : "error")));
   }, [adapter, permissions.conversations]);
 
-  useEffect(() => { loadDatasets(); loadReports(); loadConversationList(); }, [loadDatasets, loadReports, loadConversationList]);
+  useEffect(() => { loadDatasets(); loadReports(); loadConversationList(); loadAnalyses(); }, [loadDatasets, loadReports, loadConversationList, loadAnalyses]);
 
   // Start new analyses on the first dataset that can be analysed.
   useEffect(() => {
@@ -202,7 +210,7 @@ function WorkspaceShell({ adapter = liveAdapter }) {
     });
   };
 
-  const navigate = (v) => { setView(v); setDrawer(false); };
+  const navigate = (v) => { if (v === "settings") setSettingsSection("organisation"); setView(v); setDrawer(false); };
 
   const newAnalysis = useCallback((datasetId) => {
     if (!permissions.runAnalyses) return;
@@ -324,6 +332,7 @@ function WorkspaceShell({ adapter = liveAdapter }) {
           return { ...t, [id]: { ...t[id], messages: msgs } };
         });
       }
+      if (response.type === "analysis") loadAnalyses();
       if (response.type === "analysis") setConversations((cs) => cs.map((c) => (c.id === id ? { ...c, updatedAt: now(), turnCount: (c.turnCount || 0) + 1, lastQuestion: message } : c)));
     } catch (e) {
       setError({ conversationId: id, message: e.message || "Something went wrong", kind: e.kind || "failed", retry: message });
@@ -455,7 +464,7 @@ function WorkspaceShell({ adapter = liveAdapter }) {
 
   const openedReport = reports.find((r) => r.id === openReportId);
   const sidebarView = view === "report" ? "reports" : view === "dataset" ? "datasets" : view;
-  const mobileTitle = view === "chat" ? (active?.title || "New analysis") : { conversations: "Conversations", datasets: "Datasets", dataset: "Dataset", reports: "Reports", report: "Report", settings: "Settings" }[view];
+  const mobileTitle = view === "chat" ? (active?.title || "New analysis") : { home: "Home", conversations: "Conversations", datasets: "Datasets", dataset: "Dataset", reports: "Reports", report: "Report", settings: "Settings" }[view];
   const noData = datasetsStatus !== "loading" && analysable.length === 0;
   const activeDataset = active ? datasetById(active.datasetIds[0]) : null;
   const datasetGone = active && active.source === "account" && (active.dataset?.available === false || (datasetsStatus === "ready" && !activeDataset));
@@ -543,6 +552,32 @@ function WorkspaceShell({ adapter = liveAdapter }) {
             ready={ready}
           />
         ))}
+        {view === "home" && (
+          <Home
+            session={session}
+            orgName={orgName || session?.organization?.name || ""}
+            permissions={permissions}
+            datasets={datasets}
+            datasetsStatus={datasetsStatus}
+            onRetryDatasets={loadDatasets}
+            reports={reports}
+            reportsStatus={reportsStatus}
+            onRetryReports={loadReports}
+            conversations={conversations.filter((c) => !c.saving)}
+            conversationsStatus={conversationsStatus}
+            onRetryConversations={loadConversationList}
+            analyses={analyses}
+            onRetryAnalyses={loadAnalyses}
+            datasetName={datasetName}
+            onOpenDataset={(id) => { setOpenDatasetId(id); setOpenDatasetTab("columns"); setView("dataset"); }}
+            onOpenReport={openReport}
+            onOpenConversation={openConversation}
+            onNavigate={navigate}
+            onNewAnalysis={() => newAnalysis()}
+            onUpload={() => setUploadOpen(true)}
+            onManageMembers={() => { setSettingsSection("members"); setView("settings"); }}
+          />
+        )}
         {view === "datasets" && liveHome}
         {view === "dataset" && openDatasetId && (
           <DatasetDetail
@@ -620,11 +655,17 @@ function WorkspaceShell({ adapter = liveAdapter }) {
             session={session ? { ...session, organization: { ...session.organization, name: orgName || session.organization.name } } : null}
             permissions={permissions}
             onOrganizationRenamed={setOrgName}
+            initialSection={settingsSection}
+            key={`settings-${settingsSection}`}
           />
         )}
       </main>
       {/* Owned by the shell, so it stays open when a first upload switches the workspace to analysis. */}
-      <UploadDialog open={uploadOpen} onClose={() => setUploadOpen(false)} upload={(form) => adapter.uploadDataset(form)} onUploaded={loadDatasets} />
+      <UploadDialog open={uploadOpen} onClose={() => setUploadOpen(false)} upload={(form) => adapter.uploadDataset(form)} onUploaded={() => {
+        // A first dataset leads straight to asking about it, as the first-use guide promises.
+        if (view === "home" && datasets.length === 0 && permissions.runAnalyses) setView("chat");
+        return loadDatasets();
+      }} />
       <RenameDialog
         open={!!rename}
         title={rename?.title}

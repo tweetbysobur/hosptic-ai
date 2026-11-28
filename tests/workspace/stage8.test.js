@@ -275,3 +275,15 @@ test("rename names are trimmed, bounded and free of control characters", () => {
   assert.match(validateName("x".repeat(161)), /160 characters or fewer/);
   assert.match(validateName("line\nbreak"), /hidden characters/);
 });
+
+// ---------------------------------------------------------------------------- Stage 9 home
+
+test("home reads the newest analyses and the organisation total in one request", async () => {
+  const calls = routeFetch({
+    "GET /api/v1/analysis?": { items: [{ id: "a1", question: "Q?", status: "COMPLETED", datasetId: "d1", userId: "u1", conversationId: "c1", methodology: { name: "One-way ANOVA" }, results: { big: true }, createdAt: "2026-11-28T00:00:00Z" }], meta: { total: 79 } },
+  });
+  const r = await liveAdapter.recentAnalyses(5);
+  assert.deepEqual(calls, ["GET /api/v1/analysis?page=1&pageSize=5"]);
+  assert.equal(r.total, 79);
+  assert.deepEqual(r.items[0], { id: "a1", question: "Q?", status: "COMPLETED", datasetId: "d1", userId: "u1", conversationId: "c1", method: "One-way ANOVA", createdAt: "2026-11-28T00:00:00Z" });
+});

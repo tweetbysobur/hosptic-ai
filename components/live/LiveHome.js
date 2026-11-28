@@ -24,7 +24,7 @@ const QUALITY = {
   critical: ["Critical issues", "critical"],
 };
 
-function qualityLabel(q) {
+export function qualityLabel(q) {
   if (!q) return null;
   if (q.level === "clean") return { text: "No quality issues", tone: "ok" };
   const n = q.counts[q.level];

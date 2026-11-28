@@ -848,3 +848,51 @@ button.ds-row-name:hover { color: var(--brand-ink); }
 .row-meta .cv-gone { color: var(--brand-ink); }
 .ds-inline-note { margin-top: 10px; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
 .rp-row-note { flex-basis: 100%; margin: 0; padding-left: 32px; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* Stage 9: Home. Plain sections on the page background; one bordered strip for the totals. */
+.home { max-width: 1120px; }
+.home-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px 24px; }
+.home-hello { min-width: 0; max-width: 640px; }
+.home-org { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.home-org span[aria-hidden] { color: var(--ink-3); font-weight: 400; }
+.home-note { margin-top: 4px; font-size: 14px; color: var(--ink-2); line-height: 1.55; }
+.home-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.home-figures { margin-top: 28px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.home-figure { padding: 16px 20px; min-width: 0; }
+.home-figure + .home-figure { border-left: 1px solid var(--border); }
+.home-figure dt { font-size: 13px; color: var(--ink-2); }
+.home-figure dd { margin: 0; }
+.home-figure dd.tnum { margin-top: 4px; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; color: var(--ink); }
+.home-figure-note { margin-top: 2px; font-size: 12.5px; color: var(--ink-3); }
+.sk-num { display: inline-block; width: 48px; height: 28px; border-radius: 6px; vertical-align: middle; }
+.home-grid { margin-top: 32px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; }
+.home-sec { min-width: 0; }
+.home-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.home-sec-head h2 { font-size: 15px; font-weight: 700; color: var(--ink); }
+.home-link, .home-inline { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--brand-ink); white-space: nowrap; }
+.home-link:hover, .home-inline:hover { color: var(--ink); }
+.home-rows { list-style: none; margin: 0; padding: 0; }
+.home-row { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #f2eeec; }
+.home-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 11px 0; text-align: left; }
+button.home-row-main:hover .home-row-title { color: var(--brand-ink); }
+.home-row-title { font-size: 14.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-row-meta { font-size: 12.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-tag { flex: none; font-size: 12.5px; color: var(--ink-2); }
+.home-empty { padding: 12px 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.55; }
+.home-sec .sk-line { margin-top: 12px; }
+.home-first { margin-top: 28px; padding: 24px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); max-width: 720px; }
+.home-first h2 { font-size: 17px; font-weight: 700; }
+.home-first ol { margin: 14px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: var(--ink-2); line-height: 1.55; }
+.home-first ol strong { color: var(--ink); font-weight: 600; }
+@media (max-width: 900px) { .home-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .home-figures { grid-template-columns: minmax(0, 1fr); }
+  .home-figure + .home-figure { border-left: 0; border-top: 1px solid var(--border); }
+  .home-figure { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 12px 16px; }
+  .home-figure dd.tnum { margin: 0; font-size: 22px; grid-row: 1; grid-column: 2; }
+  .home-figure-note { grid-column: 1 / -1; }
+  .home-actions .btn { flex: 1 1 auto; justify-content: center; }
+}
+.home-hello h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.022em; line-height: 1.2; color: var(--brand-ink); }
+.home-org { font-size: 14.5px; margin-top: 8px; }
+@media (max-width: 640px) { .home-hello h1 { font-size: 24px; } }
