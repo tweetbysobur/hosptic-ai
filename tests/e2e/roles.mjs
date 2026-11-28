@@ -36,7 +36,7 @@ const sampleRows = (label) => ["ward,length_of_stay", ...Array.from({ length: 30
 async function register(browser, p) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
   const page = await ctx.newPage();
-  await page.goto(`${BASE}/register`, { waitUntil: "networkidle" });
+  await page.goto(`${BASE}/register?start=create`, { waitUntil: "networkidle" });
   await page.fill("#fullName", p.name);
   await page.fill("#email", p.email);
   await page.fill("#password", PASSWORD);

@@ -25,7 +25,7 @@ const COLLEAGUE = `settings.colleague.${stamp}@example.org`;
 
 async function register(ctx, { name, email, org }) {
   const page = await ctx.newPage();
-  await page.goto(`${BASE}/register`, { waitUntil: "networkidle" });
+  await page.goto(`${BASE}/register?start=create`, { waitUntil: "networkidle" });
   await page.fill("#fullName", name);
   await page.fill("#email", email);
   await page.fill("#password", "Settings-Pass1");

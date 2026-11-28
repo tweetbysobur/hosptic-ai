@@ -80,7 +80,10 @@ export default function LoginForm({ next, onStepChange }) {
       }
       enter();
     } catch (error) {
-      setFormError(messageForError(error));
+      // Correct credentials, but no active membership anywhere: say how access is granted.
+      setFormError(error instanceof ApiError && error.status === 403 && error.code === "FORBIDDEN"
+        ? "Your account is not a member of any active organisation. Ask an organisation administrator to add the email address you sign in with, then sign in again."
+        : messageForError(error));
       setErrors(fieldErrorsFrom(error));
       setPending(false);
       inFlight.current = false;

@@ -10,6 +10,14 @@ Frontend only. No backend code changed. Every call uses the deployed Stage 7 con
 - The password stays in memory only while the choice is open.
 - A 403 (membership suspended or removed) reads the list again and says why. A 401 returns to the credentials step.
 
+## Registration
+
+- `/register` starts with "How would you like to get started with Hosptic?" and two paths.
+- Create an organisation: the existing form. The person registering becomes the administrator, as before.
+- Join an existing organisation: the backend has no invitations, join codes or self-service joining, so nothing is registered here. The screen explains that an administrator adds an existing account in Settings, under Members, and links to sign-in. A visitor with no account is told that every new account is created with its own workspace.
+- `/register?start=create` and `/register?start=join` open a path directly.
+- Sign-in with correct credentials but no active membership (backend 403) explains how to get access.
+
 ## Conversations
 
 - Saved to the account: `POST /conversations`, `GET /conversations`, `GET /conversations/:id`, `PATCH`, `DELETE`.

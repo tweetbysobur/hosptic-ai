@@ -37,7 +37,7 @@ async function fill(page, id, value) {
 }
 
 async function registerAccount(page) {
-  await page.goto(`${BASE}/register`, { waitUntil: "networkidle" });
+  await page.goto(`${BASE}/register?start=create`, { waitUntil: "networkidle" });
   await fill(page, "fullName", "E2E Administrator");
   await fill(page, "email", EMAIL);
   await fill(page, "password", PASSWORD);
@@ -61,7 +61,7 @@ try {
   check("anonymous /app redirects to sign-in with next", new URL(page.url()).pathname === "/login" && new URL(page.url()).searchParams.get("next") === "/app", page.url());
 
   // Client-side validation blocks a short password before any request
-  await page.goto(`${BASE}/register`, { waitUntil: "networkidle" });
+  await page.goto(`${BASE}/register?start=create`, { waitUntil: "networkidle" });
   apiRequests.length = 0;
   await fill(page, "fullName", "E2E Administrator");
   await fill(page, "email", EMAIL);
@@ -157,7 +157,7 @@ try {
   // Duplicate registration: conflict message from the backend
   const dup = await browser.newContext();
   const dupPage = await dup.newPage();
-  await dupPage.goto(`${BASE}/register`, { waitUntil: "networkidle" });
+  await dupPage.goto(`${BASE}/register?start=create`, { waitUntil: "networkidle" });
   await fill(dupPage, "fullName", "Someone Else");
   await fill(dupPage, "email", EMAIL);
   await fill(dupPage, "password", PASSWORD);

@@ -28,7 +28,7 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
-  await page.goto(`${BASE}/register`, { waitUntil: "networkidle" });
+  await page.goto(`${BASE}/register?start=create`, { waitUntil: "networkidle" });
   await page.fill("#fullName", "Amina Bello");
   await page.fill("#email", `analysis.${stamp}@example.org`);
   await page.fill("#password", "Analysis-Pass1");

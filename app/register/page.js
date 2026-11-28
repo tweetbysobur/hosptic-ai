@@ -1,17 +1,9 @@
-import Link from "next/link";
-import AuthLayout from "@/components/auth/AuthLayout";
-import RegisterForm from "@/components/auth/RegisterForm";
+import RegisterPanel from "@/components/auth/RegisterPanel";
 
-export const metadata = { title: "Create an account" };
+export const metadata = { title: "Get started" };
 
-export default function RegisterPage() {
-  return (
-    <AuthLayout
-      title="Create your account"
-      description="Your account and organisation are created together. You will be the organisation's first administrator."
-      footer={<>Already have an account? <Link href="/login" className="font-semibold text-ink underline decoration-primary underline-offset-4 hover:text-rose">Sign in</Link></>}
-    >
-      <RegisterForm />
-    </AuthLayout>
-  );
+// `?start=create` or `?start=join` opens that path directly; otherwise the visitor chooses.
+export default async function RegisterPage({ searchParams }) {
+  const params = await searchParams;
+  return <RegisterPanel initialStep={typeof params?.start === "string" ? params.start : "choose"} />;
 }

@@ -6,7 +6,9 @@
 //   E2E_MEMBER_EMAIL / E2E_MEMBER_PASSWORD   an account with its own organisation that is also a
 //                                            member of the benchmark organisation (two memberships)
 // Environment: E2E_BASE_URL, optional E2E_SCREENSHOTS, E2E_PLAYWRIGHT, E2E_CHROMIUM, E2E_PHASES
-// (comma separated: auth, conversations, datasets, reports, responsive).
+// (comma separated: onboarding, auth, conversations, datasets, reports, responsive).
+// The onboarding phase registers one new account and organisation through the form, to prove
+// organisation creation still works. It runs only when listed in E2E_PHASES.
 // The member's role in the benchmark organisation is changed during the run and set back to
 // Researcher at the end. Everything created (conversations, reports, one small dataset) is deleted.
 
@@ -108,6 +110,63 @@ let adminCtx;
 let adminPage;
 try {
   ({ ctx: adminCtx, page: adminPage } = await newPage());
+
+  // ------------------------------------------------------------------ onboarding
+  if (PHASES.includes("onboarding")) {
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      const { ctx, page } = await newPage({ width: w, height: h });
+      await page.goto(`${BASE}/register`, { waitUntil: "networkidle" });
+      const title = await page.locator("h1").textContent();
+      const choices = await page.locator("ul[aria-label='Ways to get started'] button").allTextContents();
+      check(`${w}px: registration starts with the two paths`, title === "How would you like to get started with Hosptic?" && choices.length === 2 && choices[0].startsWith("Create an organisation") && choices[1].startsWith("Join an existing organisation") && (await page.locator("#fullName").count()) === 0);
+      check(`${w}px: the choice screen has no horizontal overflow`, (await overflow(page)) <= 0);
+      await shot(page, `ob-${w}-1-choice`);
+      await page.click("button:has-text('Join an existing organisation')");
+      await page.waitForSelector("h1:has-text('Join an existing organisation')");
+      const text = await page.locator("main").textContent();
+      check(`${w}px: joining explains that an administrator adds the account, with no invitation form`, text.includes("administrator adds you") && (await page.locator("input").count()) === 0 && (await page.locator("a[href='/login']:has-text('Sign in')").count()) >= 1);
+      check(`${w}px: the join screen has no horizontal overflow`, (await overflow(page)) <= 0);
+      await shot(page, `ob-${w}-2-join`);
+      await page.click("button:has-text('All options')");
+      await page.click("button:has-text('Create an organisation')");
+      await page.waitForSelector("#fullName");
+      check(`${w}px: creating continues into the registration form`, (await page.locator("h1").textContent()) === "Create your organisation" && (await page.locator("#organizationName").count()) === 1);
+      await shot(page, `ob-${w}-3-create`);
+      await ctx.close();
+    }
+    // Join, then sign in: the sign-in link leads to the normal sign-in page.
+    const { ctx, page } = await newPage();
+    await page.goto(`${BASE}/register?start=join`, { waitUntil: "networkidle" });
+    await page.click("main a[href='/login']");
+    await page.waitForURL(/\/login/);
+    check("the join path leads to sign-in", (await page.locator("#email").count()) === 1);
+    // Correct password, but no active membership. Such an account cannot be made without changing
+    // real memberships, so the backend's exact 403 for that case is replayed for this one check.
+    await page.route("**/api/v1/auth/login", (route) => route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ success: false, error: { code: "FORBIDDEN", message: "This account has no active organisation membership" } }) }));
+    await page.fill("#email", member.email);
+    await page.fill("#password", member.password);
+    await page.click("button[type=submit]");
+    await page.waitForSelector("text=not a member of any active organisation", { timeout: 15000 });
+    check("an account without a membership is told how to get access", true);
+    await page.unroute("**/api/v1/auth/login");
+    await ctx.close();
+    // A real organisation, created through the form.
+    const reg = await newPage();
+    const stamp = Date.now().toString(36);
+    await reg.page.goto(`${BASE}/register`, { waitUntil: "networkidle" });
+    await reg.page.click("button:has-text('Create an organisation')");
+    await reg.page.fill("#fullName", "Stage Eight Check");
+    await reg.page.fill("#email", `stage8.register.${stamp}@example.org`);
+    await reg.page.fill("#password", "Stage-Eight-Check-1");
+    await reg.page.fill("#confirmPassword", "Stage-Eight-Check-1");
+    await reg.page.fill("#organizationName", "Stage 8 Registration Check");
+    await reg.page.click("button[type=submit]");
+    await reg.page.waitForURL(/\/app/, { timeout: 30000 });
+    await reg.page.waitForSelector(".sb-org-name");
+    const me = await pageApi(reg.page, "GET", "/auth/me");
+    check("organisation creation still works and makes the person its administrator", me.json?.data?.organization?.name === "Stage 8 Registration Check" && me.json?.data?.role === "ORGANIZATION_ADMIN" && me.json?.data?.memberships?.length === 1, `${me.json?.data?.organization?.name} ${me.json?.data?.role}`);
+    await reg.ctx.close();
+  }
 
   // ------------------------------------------------------------------ auth
   if (PHASES.includes("auth")) {

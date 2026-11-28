@@ -30,7 +30,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
 
-  await page.goto(`${BASE}/register`, { waitUntil: "networkidle" });
+  await page.goto(`${BASE}/register?start=create`, { waitUntil: "networkidle" });
   await page.fill("#fullName", "Reports Tester");
   await page.fill("#email", `reports.${stamp}@example.org`);
   await page.fill("#password", "Reports-Pass1");
