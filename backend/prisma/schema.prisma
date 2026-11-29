@@ -101,14 +101,29 @@ model Membership {
 model RefreshToken {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @db.Uuid
+  // Every token issued by rotation from one sign-in shares the sign-in's family id.
+  familyId  String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tokenHash String    @unique
   expiresAt DateTime
   revokedAt DateTime?
+  // Set when the token was exchanged for a new one. Presenting it again means it was copied.
+  rotatedAt DateTime?
   createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([familyId])
+}
+
+// Shared rate-limit counters, one row per policy, client and time window. The key is a hash, so
+// no address or email is stored. Not tenant data, so no Row-Level Security.
+model RateLimitCounter {
+  key       String   @id
+  count     Int      @default(0)
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 model Dataset {

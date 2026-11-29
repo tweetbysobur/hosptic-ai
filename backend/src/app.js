@@ -9,6 +9,8 @@ const swaggerUi = require("swagger-ui-express");
 const { env } = require("./config/env");
 const apiRoutes = require("./routes");
 const { apiLimiter } = require("./middleware/rateLimit");
+const { clientIdentity } = require("./middleware/client");
+const { requestContext } = require("./utils/request-context");
 const { csrfProtection } = require("./middleware/csrf");
 const { errorHandler, notFoundHandler } = require("./middleware/error");
 
@@ -21,6 +23,7 @@ function createApp() {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", env.TRUST_PROXY);
+  app.use(requestContext);
 
   app.use(
     helmet({
@@ -50,6 +53,7 @@ function createApp() {
   );
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
+  app.use("/api", clientIdentity);
   app.use("/api", apiLimiter);
   app.use("/api/v1", csrfProtection);
 

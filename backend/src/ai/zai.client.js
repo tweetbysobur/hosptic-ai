@@ -51,14 +51,14 @@ class ZaiClient {
         signal: controller.signal,
       });
     } catch (err) {
-      logger.warn("Z.ai request failed", { reason: err && err.name });
+      logger.warn("ai_provider.failed", { category: (err && err.name) || "unknown" });
       throw new AppError(502, "The AI service is unavailable. Try again later.", "AI_UNAVAILABLE");
     } finally {
       clearTimeout(timer);
     }
 
     if (!response.ok) {
-      logger.warn("Z.ai returned an error status", { status: response.status });
+      logger.warn("ai_provider.error_status", { status: response.status });
       throw new AppError(502, "The AI service rejected the request", "AI_UNAVAILABLE");
     }
     const data = await response.json().catch(() => null);

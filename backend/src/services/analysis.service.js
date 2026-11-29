@@ -153,7 +153,7 @@ async function executeAnalysis(auth, analysisId) {
     }
 
     const interpretation = await interpretResults({ question: context.analysis.question, analysis }).catch((err) => {
-      logger.warn("Interpretation step failed", { code: err && err.code });
+      logger.warn("analysis.interpretation_failed", { analysisId, category: (err && (err.code || err.name)) || "unknown" });
       return { text: null, reason: "AI interpretation was unavailable", attempts: 1 };
     });
     analysis.methodology.interpretationCheck = {
@@ -207,7 +207,7 @@ async function executeAnalysis(auth, analysisId) {
     }, auth.userId);
   } catch (err) {
     if (!(err instanceof AnalysisError) && !(err instanceof AppError)) {
-      logger.error("Analysis pipeline error", { analysisId, name: err && err.name, message: err && err.message });
+      logger.error("analysis.failed", { analysisId, category: (err && (err.code || err.name)) || "unknown" });
     }
     const message = safeErrorMessage(err);
     await withTenant(auth.organizationId, async (tx) => {

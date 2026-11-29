@@ -2,6 +2,7 @@ const { ACCESS_COOKIE } = require("../utils/cookies");
 const { verifyAccessToken } = require("../utils/tokens");
 const { withTenant } = require("../db/tenant");
 const { unauthorized } = require("../utils/AppError");
+const { annotate } = require("../utils/request-context");
 
 function extractToken(req) {
   if (req.cookies && req.cookies[ACCESS_COOKIE]) return req.cookies[ACCESS_COOKIE];
@@ -38,6 +39,7 @@ async function authenticate(req, res, next) {
     );
     if (!membership) throw unauthorized("Membership is no longer active");
 
+    annotate({ userId: membership.userId, organizationId: membership.organizationId });
     req.auth = {
       userId: membership.userId,
       organizationId: membership.organizationId,

@@ -37,6 +37,12 @@ const schema = z.object({
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  // Shared with the frontend proxy, which signs the visitor's address with it. Unset: the signed
+  // header is ignored and every request is identified by its own connecting address.
+  CLIENT_SIGNING_SECRET: z.string().min(32, "CLIENT_SIGNING_SECRET must be at least 32 characters").optional(),
+  // true: requests without the signed header are refused (use when the API is reached only through
+  // the frontend proxy). false: they are identified by their own connecting address.
+  REQUIRE_SIGNED_CLIENT: boolFromEnv(false),
 });
 
 function loadEnv(source = process.env) {

@@ -144,7 +144,7 @@ async function uploadDataset(auth, { buffer, originalName, name, description }) 
     );
     return { ...datasetView(dataset), columns: columns.map((c, i) => columnView({ ...c, position: i })), quality };
   } catch (err) {
-    await getStorage().remove(storageKey).catch((cleanupErr) => logger.error("Orphan file cleanup failed", { message: cleanupErr.message }));
+    await getStorage().remove(storageKey).catch((cleanupErr) => logger.error("storage.cleanup_failed", { category: cleanupErr.code || cleanupErr.name }));
     throw err;
   }
 }
@@ -238,7 +238,7 @@ async function deleteDataset(auth, id) {
   }, auth.userId);
 
   // Analyses and reports are kept. Only the raw file is removed from storage.
-  await getStorage().remove(storageKey).catch((err) => logger.error("Dataset file removal failed", { message: err.message }));
+  await getStorage().remove(storageKey).catch((err) => logger.error("storage.remove_failed", { category: err.code || err.name }));
   return { id, deleted: true };
 }
 

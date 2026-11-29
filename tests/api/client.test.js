@@ -102,10 +102,17 @@ test("on 401 the client refreshes once and retries the original request", async 
   assert.deepEqual(calls.map((c) => `${c.method} ${c.url}`), ["GET /api/v1/auth/me", "POST /api/v1/auth/refresh", "GET /api/v1/auth/me"]);
 });
 
-test("when the refresh fails the error is marked as an expired session", async () => {
-  const { client, calls } = harness([fail(401, "UNAUTHORIZED", "Authentication required"), fail(401, "UNAUTHORIZED", "Refresh token missing")]);
+test("when the refresh fails the request is tried once more, then the session is expired", async () => {
+  const { client, calls } = harness([fail(401, "UNAUTHORIZED", "Authentication required"), fail(401, "UNAUTHORIZED", "Refresh token missing"), fail(401, "UNAUTHORIZED", "Authentication required")]);
   await assert.rejects(client.auth.me(), (e) => e.status === 401 && e.sessionExpired === true);
-  assert.equal(calls.length, 2, "no second refresh and no retry");
+  assert.deepEqual(calls.map((c) => `${c.method} ${c.url}`), ["GET /api/v1/auth/me", "POST /api/v1/auth/refresh", "GET /api/v1/auth/me"], "one retry, no second refresh");
+});
+
+test("another tab's refresh a moment earlier keeps this tab signed in", async () => {
+  // This tab's refresh is refused as a duplicate, but the other tab's new cookie lets the retry through.
+  const { client, calls } = harness([fail(401, "UNAUTHORIZED", "Authentication required"), fail(401, "UNAUTHORIZED", "Refresh token revoked or expired"), ok({ user: { id: "u1" } })]);
+  assert.deepEqual(await client.auth.me(), { user: { id: "u1" } });
+  assert.equal(calls.filter((c) => c.url.endsWith("/auth/refresh")).length, 1);
 });
 
 test("a refresh that itself returns 401 is never retried (no loop)", async () => {

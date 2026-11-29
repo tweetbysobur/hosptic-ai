@@ -163,7 +163,7 @@ async function createReport(auth, { analysisId, title }) {
       return reportView(await selectReport(tx, auth, context.report.id));
     }, auth.userId);
   } catch (err) {
-    logger.error("Report generation failed", { reportId: context.report.id, message: err && err.message });
+    logger.error("report.failed", { reportId: context.report.id, category: (err && (err.code || err.name)) || "unknown" });
     return withTenant(auth.organizationId, async (tx) => {
       await tx.report.update({ where: { id: context.report.id }, data: { status: "FAILED" } });
       return reportView(await selectReport(tx, auth, context.report.id));
