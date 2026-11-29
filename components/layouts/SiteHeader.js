@@ -24,7 +24,7 @@ export default function SiteHeader() {
       <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center gap-6 px-5 sm:px-8">
         <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Hosptic home" onClick={close}>
           <Logo size={34} title="Hosptic" />
-          <span className="text-[20px] font-extrabold tracking-[-0.02em] text-ink">
+          <span className="text-[20px] font-extrabold tracking-[-0.02em] text-rose">
             Hosptic
           </span>
         </Link>
