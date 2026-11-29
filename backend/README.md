@@ -6,7 +6,7 @@ API contract: `../shared/contracts/openapi.yaml`. Swagger UI runs at `/api/docs`
 
 ## Setup
 
-Requirements: Node.js 20 or later, PostgreSQL 14 or later.
+Requirements: Node.js 22 (pinned to 22.x in package.json), PostgreSQL 14 or later.
 
 ```bash
 cd backend
