@@ -19,8 +19,10 @@ function verifyAccessToken(token) {
   return payload;
 }
 
-function signRefreshToken({ userId, jti }) {
-  return jwt.sign({ sub: userId, jti, typ: "refresh" }, env.JWT_REFRESH_SECRET, {
+// The refresh token names the organisation the session was opened for, so a refresh never moves
+// a member of several organisations into a different one.
+function signRefreshToken({ userId, jti, org }) {
+  return jwt.sign({ sub: userId, jti, org, typ: "refresh" }, env.JWT_REFRESH_SECRET, {
     algorithm: "HS256",
     expiresIn: env.REFRESH_TOKEN_TTL_SECONDS,
     issuer: ISSUER,

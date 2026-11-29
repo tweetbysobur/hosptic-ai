@@ -31,6 +31,9 @@ function errorHandler(err, req, res, next) {
   if (err && err.code === "LIMIT_FILE_SIZE") {
     return res.status(413).json({ success: false, error: { code: "FILE_TOO_LARGE", message: "The uploaded file is too large" } });
   }
+  if (err && err.type === "entity.too.large") {
+    return res.status(413).json({ success: false, error: { code: "PAYLOAD_TOO_LARGE", message: "The request body is too large" } });
+  }
   if (err && err.type === "entity.parse.failed") {
     return res.status(400).json({ success: false, error: { code: "BAD_REQUEST", message: "Invalid JSON body" } });
   }

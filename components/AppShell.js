@@ -6,7 +6,7 @@ import Sidebar from "./Sidebar";
 import Workspace from "./Workspace";
 import { ConversationsPage } from "./Pages";
 import { ReportsLibrary, ReportDetail } from "./live/ReportsLibrary";
-import { loadConversations, saveConversations, uid, titleFrom, downloadBlob } from "@/lib/store";
+import { loadConversations, saveConversations, uid, titleFrom, downloadBlob, deviceOwnerAllows } from "@/lib/store";
 import { liveAdapter } from "@/lib/workspace/live-adapter";
 import { conversationMessages } from "@/lib/workspace/live-mapping";
 import { useSession } from "./auth/SessionProvider";
@@ -99,11 +99,13 @@ function WorkspaceShell({ adapter = liveAdapter }) {
   }, [status]);
 
   useEffect(() => {
-    setDeviceConversations(loadConversations(storageKeys.conversations));
+    // Shown only to the member and organisation they belong to (see deviceOwnerAllows).
+    const owner = session ? `${session.user.id}:${session.organization.id}` : null;
+    setDeviceConversations(deviceOwnerAllows(owner) ? loadConversations(storageKeys.conversations) : []);
     try { setCollapsed(window.localStorage.getItem("hosptic.sidebar") === "collapsed"); } catch {}
     adapter.purgeLegacy?.();
     setReady(true);
-  }, [adapter, storageKeys]);
+  }, [adapter, storageKeys, session?.user?.id, session?.organization?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Only member actions (rename, delete) change device conversations, and each change is saved.
   const updateDevice = (fn) => setDeviceConversations((cs) => {

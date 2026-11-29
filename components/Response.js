@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { ChevronDown, FlaskConical, FileText, Download, FilePlus2, Loader2 } from "lucide-react";
-import Chart from "./Chart";
+import dynamic from "next/dynamic";
+
+// Charts (Recharts) load when an answer first needs one, not with the workspace. The placeholder
+// keeps the card's height so the page does not jump.
+const Chart = dynamic(() => import("./Chart"), { ssr: false, loading: () => <div className="chart-loading" style={{ height: 280 }} aria-hidden="true" /> });
 
 export function Evidence({ items }) {
   if (!items || !items.length) return null;

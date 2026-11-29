@@ -38,6 +38,9 @@ async function rotateRefreshToken(token) {
   } catch {
     throw unauthorized("Refresh token invalid or expired");
   }
+  // Tokens issued before the organisation was recorded cannot say which membership they belong
+  // to. Without it the lookup below would match any of the user's memberships, so they sign in again.
+  if (typeof payload.org !== "string" || !payload.org) throw unauthorized("Session expired. Sign in again");
   const tokenHash = sha256(token);
 
   const result = await withUser(payload.sub, async (tx) => {

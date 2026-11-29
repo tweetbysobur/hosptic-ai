@@ -150,6 +150,8 @@ try {
     await replay(page, long, datasetId);
     await ask(page, "Does total length of inpatient stay differ by admitting ward?");
     const resp = page.locator(".resp").last();
+    // Charts load on demand, so wait until the box plot has drawn its group labels.
+    await resp.locator(".chart-card svg g > title").first().waitFor({ state: "attached", timeout: 15000 });
     const result = await resp.locator(".resp-summary dl > div:has(dt:text-is('Result')) dd").textContent();
     check(`long names ${w}px: the verdict uses the analysis's threshold`, result.startsWith("Not statistically significant at the 1% level"), result);
     check(`long names ${w}px: no group is marked highest when not significant at that threshold`, (await resp.locator(".chart-card rect[stroke='var(--chart-highlight)']").count()) === 0);

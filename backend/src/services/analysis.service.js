@@ -54,6 +54,11 @@ const analysisView = (a) => ({
   visualizationData: a.result ? a.result.visualizationData : null,
 });
 
+// A serverless function stops after 300 seconds (vercel.json maxDuration). An analysis still marked
+// PROCESSING well after that was cut off and will never finish, so it may be retried.
+const STALE_PROCESSING_MS = 6 * 60 * 1000;
+const isStale = (analysis) => Date.now() - new Date(analysis.updatedAt).getTime() > STALE_PROCESSING_MS;
+
 async function createAnalysis(auth, { datasetId, question, conversationId }) {
   const analysis = await withTenant(
     auth.organizationId,
@@ -108,7 +113,7 @@ async function executeAnalysis(auth, analysisId) {
   const context = await withTenant(auth.organizationId, async (tx) => {
     const analysis = await tx.analysis.findFirst({ where: { id: analysisId, organizationId: auth.organizationId } });
     if (!analysis) throw notFound("Analysis not found");
-    if (analysis.status === "PROCESSING") throw conflict("This analysis is already running");
+    if (analysis.status === "PROCESSING" && !isStale(analysis)) throw conflict("This analysis is already running");
     const dataset = await tx.dataset.findFirst({
       where: { id: analysis.datasetId, organizationId: auth.organizationId, deletedAt: null, status: "READY" },
       include: { columns: { orderBy: { position: "asc" } } },
@@ -289,7 +294,9 @@ async function retryAnalysis(auth, id) {
   if (auth.role !== "ORGANIZATION_ADMIN" && analysis.userId !== auth.userId) {
     throw new AppError(403, "You can retry only your own analyses", "FORBIDDEN");
   }
-  if (analysis.status !== "FAILED") throw conflict("Only failed analyses can be retried");
+  if (analysis.status !== "FAILED" && !(analysis.status === "PROCESSING" && isStale(analysis))) {
+    throw conflict("Only failed analyses can be retried");
+  }
   return executeAnalysis(auth, id);
 }
 
