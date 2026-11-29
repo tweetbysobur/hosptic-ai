@@ -9,7 +9,7 @@ import PersonalRegisterForm from "./PersonalRegisterForm";
 
 const linkClass = "font-semibold text-ink underline decoration-primary underline-offset-4 hover:text-rose";
 const signInFooter = <>Already have an account? <Link href="/login" className={linkClass}>Sign in</Link></>;
-const primaryButton = "inline-flex h-12 w-full items-center justify-center rounded-full bg-primary px-6 text-[15px] font-semibold text-ink transition duration-200 hover:bg-[#ff7596] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose";
+const primaryButton = "inline-flex h-12 w-full items-center justify-center rounded-full bg-cta px-6 text-[15px] font-semibold text-white transition duration-200 hover:bg-cta-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose";
 
 const PRODUCTS = [
   {

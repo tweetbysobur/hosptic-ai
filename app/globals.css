@@ -6,8 +6,8 @@
 @theme {
   --color-primary: #ff6082;
   --color-rose: #d94365;
-  --color-cta: #d23a5e;
-  --color-cta-hover: #bd3053;
+  --color-cta: #c2475f;
+  --color-cta-hover: #ad3c53;
   --color-canvas: #f8f5f3;
   --color-surface: #ffffff;
   --color-blush: #fff0f3;
@@ -37,9 +37,9 @@
   --brand-ink: #d94365;
   --brand-soft: #fff0f3;
   --focus: #d94365;
-  --accent: #ff6082;
-  --accent-hover: #ff7596;
-  --on-accent: #252a34;
+  --accent: #c2475f;
+  --accent-hover: #ad3c53;
+  --on-accent: #ffffff;
 
   --chart-primary: #3d4350;
   --chart-secondary: #cfc8c5;
@@ -131,7 +131,7 @@ h1, h2, h3, h4, p { margin: 0; }
   transition: background 120ms;
 }
 .sb-new:hover { background: var(--accent-hover); }
-.sb-new kbd { margin-left: auto; font-family: var(--font-mono-stack); font-size: 10.5px; color: rgba(37, 42, 52, 0.6); }
+.sb-new kbd { margin-left: auto; font-family: var(--font-mono-stack); font-size: 10.5px; color: rgba(255, 255, 255, 0.75); }
 
 .sb-nav { padding: 4px 8px; display: flex; flex-direction: column; gap: 1px; }
 .sb-link {
