@@ -135,7 +135,9 @@ export default function Home({
                 {analyses.items.map((a) => {
                   const conv = a.userId === me ? ownConversation(a.conversationId) : null;
                   const report = reportFor(a.id);
-                  const open = conv ? () => onOpenConversation(conv.id) : report ? () => onOpenReport(report) : null;
+                  // Your own conversation first, then the report made from it, then its dataset.
+                  const datasetListed = datasets.some((d) => d.id === a.datasetId && d.status !== "PROCESSING");
+                  const open = conv ? () => onOpenConversation(conv.id) : report?.status === "READY" ? () => onOpenReport(report) : datasetListed ? () => onOpenDataset(a.datasetId) : null;
                   const parts = [datasetName(a.datasetId), a.status === "FAILED" ? "Not answered" : a.method, a.userId === me ? "You" : null, ago(a.createdAt)].filter(Boolean);
                   return <Row key={a.id} title={a.question} meta={parts.join(" · ")} onOpen={open} />;
                 })}
