@@ -95,3 +95,18 @@ test("the workspace and the PDF state the same sample, p-value, interval and eff
     if (effectRow && effectItem) assert.equal(effectItem.value, effectRow[1], type);
   }
 });
+
+test("the verdict, headline and highlight all use the analysis's own threshold", () => {
+  const base = fixtures.ONE_WAY_ANOVA;
+  const strict = { ...base, methodology: { ...base.methodology, alpha: 0.01 }, results: { ...base.results, pValue: 0.02, pValueDisplay: "0.02" } };
+  const r = analysisToResponse(strict, null);
+  assert.equal(r.summary.verdict.label, "Not statistically significant at the 1% level");
+  assert.match(r.headline, /^No statistically significant difference/);
+  assert.equal(r.evidence.find((e) => e.kind === "chart").chart.highlight, null, "no group is marked highest");
+  const loose = { ...strict, methodology: { ...strict.methodology, alpha: 0.05 } };
+  const l = analysisToResponse(loose, null);
+  assert.equal(l.summary.verdict.label, "Statistically significant at the 5% level");
+  assert.ok(l.evidence.find((e) => e.kind === "chart").chart.highlight);
+  const none = { ...strict, methodology: { ...strict.methodology, alpha: undefined } };
+  assert.equal(analysisToResponse(none, null).summary.verdict.label, "Statistically significant at the 5% level", "0.05 only when the backend sends no threshold");
+});

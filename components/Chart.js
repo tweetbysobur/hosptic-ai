@@ -118,7 +118,7 @@ function Histogram({ chart }) {
       <BarChart data={chart.data} margin={{ top: 8, right: 8, left: 0, bottom: 18 }} barCategoryGap={1}>
         <CartesianGrid vertical={false} stroke={C.grid} />
         <XAxis dataKey={chart.xKey} tick={tick} tickLine={false} axisLine={{ stroke: "#d9d2cf" }}
-          label={{ value: chart.xLabel, position: "insideBottom", offset: -12, fontSize: 12, fill: C.axis }} minTickGap={8} />
+          label={{ value: short(chart.xLabel, 60), position: "insideBottom", offset: -12, fontSize: 12, fill: C.axis }} minTickGap={8} />
         <YAxis tick={tick} tickLine={false} axisLine={false} width={44} />
         <Tooltip cursor={{ fill: "rgba(37,42,52,0.05)" }} content={<Tip rows={(d) => [[s.label, d.n.toLocaleString()]]} />} />
         <Bar dataKey={s.key} fill={C.primary} radius={[2, 2, 0, 0]} animationDuration={500} />
@@ -186,9 +186,9 @@ function ScatterPlot({ chart }) {
       <ScatterChart margin={{ top: 8, right: 12, left: 4, bottom: 22 }}>
         <CartesianGrid stroke={C.grid} />
         <XAxis type="number" dataKey="x" name={chart.xLabel} tick={tick} tickLine={false} axisLine={{ stroke: "#d9d2cf" }} domain={["auto", "auto"]}
-          label={{ value: chart.xLabel, position: "insideBottom", offset: -14, fontSize: 12, fill: C.axis }} />
+          label={{ value: short(chart.xLabel, 60), position: "insideBottom", offset: -14, fontSize: 12, fill: C.axis }} />
         <YAxis type="number" dataKey="y" name={chart.yLabel} tick={tick} tickLine={false} axisLine={false} width={48} domain={["auto", "auto"]}
-          label={{ value: chart.yLabel, angle: -90, position: "insideLeft", fontSize: 12, fill: C.axis, dy: 50 }} />
+          label={{ value: short(chart.yLabel, 26), angle: -90, position: "insideLeft", fontSize: 12, fill: C.axis, dy: 50 }} />
         <ZAxis range={[18, 18]} />
         <Tooltip cursor={{ strokeDasharray: "3 3" }} content={<Tip rows={(d) => [[chart.xLabel, fmt(d.x)], [chart.yLabel, fmt(d.y)]]} />} />
         <Scatter data={chart.data} fill={C.primary} fillOpacity={0.35} isAnimationActive={false} />
@@ -239,7 +239,7 @@ function BoxPlot({ chart }) {
         <XAxis dataKey={chart.xKey} tickLine={false} axisLine={{ stroke: "#d9d2cf" }} interval={0} height={40}
           tick={<GroupTick data={data} xKey={chart.xKey} max={Math.max(6, Math.floor(56 / Math.max(1, data.length)))} />} />
         <YAxis tick={tick} tickLine={false} axisLine={false} width={48}
-          label={{ value: chart.yLabel, angle: -90, position: "insideLeft", fontSize: 12, fill: C.axis, dy: 50 }} />
+          label={{ value: short(chart.yLabel, 26), angle: -90, position: "insideLeft", fontSize: 12, fill: C.axis, dy: 50 }} />
         <Tooltip cursor={{ fill: "rgba(37,42,52,0.05)" }}
           content={<Tip rows={(d) => [["Median", fmt(d.median, chart.yUnit)], ["Middle 50%", `${fmt(d.q1)} – ${fmt(d.q3)}`], ["Mean", fmt(d.mean, chart.yUnit)], [chart.rangeLabel || "Range (excl. outliers)", `${fmt(d.min)} – ${fmt(d.max)}`], ["Records", d.n.toLocaleString()]]} />} />
         <Bar dataKey="_base" stackId="b" fill="transparent" isAnimationActive={false} />

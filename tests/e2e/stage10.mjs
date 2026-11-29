@@ -86,7 +86,7 @@ try {
   const writes = [];
 
   for (const [type, a] of Object.entries(fixtures)) {
-    for (const [w, h] of [[1440, 900], [390, 844]]) {
+    for (const [w, h] of [[1440, 900], [1280, 800], [820, 1180], [390, 844]]) {
       const { ctx, page } = await newPage({ width: w, height: h }, state);
       page.on("request", (r) => { if (r.method() !== "GET" && !r.url().includes("/auth/") && !/\/api\/v1\/(analysis|conversations)$/.test(new URL(r.url()).pathname)) writes.push(r.url()); });
       await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
@@ -115,6 +115,11 @@ try {
         check(`${tag}: each group shows its sample size`, a.visualizationData.groups.every((g) => ticks.includes(`n = ${g.sampleSize}`)), ticks.filter((t) => t.startsWith("n =")).join(", "));
       }
       check(`${tag}: no horizontal overflow`, (await overflow(page)) <= 0);
+      // Numbers and intervals are never cut off; the question box and its buttons stay on screen.
+      const clipped = await resp.locator(".stat-cell dd, .resp-summary dd").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+      check(`${tag}: summary and number strip values are not cut off`, clipped.length === 0, clipped.join(" | "));
+      const controls = await page.locator(".composer textarea, .composer .send, .composer .add-ds").evaluateAll((els) => els.every((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= window.innerWidth; }));
+      check(`${tag}: question box and its buttons are on screen`, controls);
       if (SHOTS && (w === 1440 || type === "INDEPENDENT_T_TEST")) {
         await resp.locator(".resp-headline").scrollIntoViewIfNeeded();
         await page.screenshot({ path: `${SHOTS}/answer-${type.toLowerCase()}-${w}-top.png` });
@@ -125,6 +130,53 @@ try {
     }
   }
   check("rendering the answers sent no other write requests", writes.length === 0, writes.slice(0, 3).join(", "));
+
+  // Long names and a stricter threshold, at 1280 and 820px. The recorded ANOVA result is relabelled
+  // (same numbers) to stress label layout, and given alpha 0.01 with p = 0.02.
+  const long = JSON.parse(JSON.stringify(fixtures.ONE_WAY_ANOVA));
+  const names = { "Ward A": "Obstetrics and Gynaecology Inpatient Ward (North Wing)", "Ward B": "Maternal and Neonatal High Dependency Unit", "Ward C": "Postnatal Recovery and Discharge Planning Ward" };
+  long.methodology.variables = { outcome: "Total Length of Inpatient Stay in Days After Admission", group: "Admitting Ward or Clinical Unit Name" };
+  long.methodology.alpha = 0.01;
+  long.results.pValue = 0.02;
+  long.results.pValueDisplay = "0.02";
+  for (const g of long.results.groups) g.group = names[g.group] || g.group;
+  for (const g of long.results.sampleSize.perGroup || []) g.group = names[g.group] || g.group;
+  long.visualizationData.variable = long.methodology.variables.outcome;
+  for (const g of long.visualizationData.groups) g.group = names[g.group] || g.group;
+  for (const [w, h] of [[1280, 800], [820, 1180]]) {
+    const { ctx, page } = await newPage({ width: w, height: h }, state);
+    await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".home-head", { timeout: 30000 });
+    await replay(page, long, datasetId);
+    await ask(page, "Does total length of inpatient stay differ by admitting ward?");
+    const resp = page.locator(".resp").last();
+    const result = await resp.locator(".resp-summary dl > div:has(dt:text-is('Result')) dd").textContent();
+    check(`long names ${w}px: the verdict uses the analysis's threshold`, result.startsWith("Not statistically significant at the 1% level"), result);
+    check(`long names ${w}px: no group is marked highest when not significant at that threshold`, (await resp.locator(".chart-card rect[stroke='var(--chart-highlight)']").count()) === 0);
+    // Group labels are the first line of each custom tick (a <g> holding a <title> with the full name).
+    const ticks = await resp.locator(".chart-card svg g").evaluateAll((gs) => gs.filter((g) => g.querySelector(":scope > title")).map((g) => g.querySelector(":scope > text").getBoundingClientRect()).map((r) => [r.left, r.right, r.top]));
+    const axisTitles = await resp.locator(".chart-card svg text").evaluateAll((els) => els.filter((e) => e.getAttribute("transform")?.includes("rotate")).map((e) => { const r = e.getBoundingClientRect(); const box = e.closest("svg").getBoundingClientRect(); return { text: e.textContent, inside: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 }; }));
+    check(`long names ${w}px: the vertical axis title fits inside the chart`, axisTitles.length === 1 && axisTitles[0].inside && axisTitles[0].text.endsWith("…"), JSON.stringify(axisTitles));
+    const sameRow = ticks.filter((t) => Math.abs(t[2] - ticks[0][2]) < 2).sort((a, b) => a[0] - b[0]);
+    const overlap = sameRow.some((t, i) => i > 0 && t[0] < sameRow[i - 1][1]);
+    check(`long names ${w}px: box plot labels do not overlap`, !overlap && sameRow.length === 3, `${sameRow.length} labels`);
+    const summaryOk = await resp.locator(".resp-summary dd").evaluateAll((els) => els.every((e) => e.getBoundingClientRect().right <= window.innerWidth));
+    check(`long names ${w}px: long variable names wrap inside the summary`, summaryOk && (await overflow(page)) <= 0);
+    // Tooltip: hover the first box, read it, and check it stays inside the chart.
+    await resp.locator(".chart-card").first().scrollIntoViewIfNeeded();
+    const plot = await resp.locator(".chart-card .recharts-surface").first().boundingBox();
+    await page.mouse.move(plot.x + plot.width / 6, plot.y + plot.height / 2);
+    const tip = page.locator(".tip").first();
+    await tip.waitFor({ timeout: 5000 });
+    const tipText = await tip.textContent();
+    const tipBox = await tip.boundingBox();
+    check(`long names ${w}px: tooltip shows median, middle 50%, mean, range and records`, ["Median", "Middle 50%", "Mean", "Range", "Records"].every((k) => tipText.includes(k)) && !/NaN|undefined/.test(tipText), tipText);
+    check(`long names ${w}px: tooltip stays on screen`, tipBox.x >= 0 && tipBox.x + tipBox.width <= w);
+    if (SHOTS) {
+      await page.screenshot({ path: `${SHOTS}/long-names-${w}.png` });
+    }
+    await ctx.close();
+  }
 
   // Keyboard: Technical details opens from the keyboard and shows a focus ring.
   {
