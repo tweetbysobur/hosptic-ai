@@ -11,7 +11,7 @@ const ROLE_NOTE = {
   RESEARCHER: "You can upload datasets, run analyses and create reports. You manage the datasets and reports you created.",
   ANALYST: "You can run analyses on your organisation's datasets and read its reports.",
   VIEWER: "You have read-only access to your organisation's datasets and reports.",
-  PERSONAL_OWNER: "Your private workspace. Only you can see your datasets, analyses and reports.",
+  PERSONAL_OWNER: "Only you can see your datasets, analyses and reports.",
 };
 
 function greeting(name) {
@@ -80,7 +80,7 @@ export default function Home({
   const actions = (
     <div className="home-actions">
       {permissions.runAnalyses && !firstUse && <button type="button" className="btn primary" onClick={onNewAnalysis}><Plus size={15} /> New analysis</button>}
-      {permissions.uploadDatasets && <button type="button" className={`btn ${firstUse ? "primary" : ""}`} onClick={onUpload}><Upload size={15} /> Upload dataset</button>}
+      {permissions.uploadDatasets && !firstUse && <button type="button" className="btn" onClick={onUpload}><Upload size={15} /> Upload dataset</button>}
       {permissions.manageMembers && <button type="button" className="btn" onClick={onManageMembers}><Users size={15} /> Manage members</button>}
     </div>
   );
@@ -100,7 +100,7 @@ export default function Home({
         <header className="home-head">
           <div className="home-hello">
             <h1>{greeting(session?.user?.fullName)}</h1>
-            <p className="home-org">{personal ? <span>Hosptic Public</span> : <><span>{orgName}</span><span aria-hidden="true">·</span><span>{{ ORGANIZATION_ADMIN: "Administrator", RESEARCHER: "Researcher", ANALYST: "Analyst", VIEWER: "Viewer" }[role]}</span></>}</p>
+            <p className="home-org">{personal ? <><span>Hosptic Public</span><span aria-hidden="true">·</span><span>Private workspace</span></> : <><span>{orgName}</span><span aria-hidden="true">·</span><span>{{ ORGANIZATION_ADMIN: "Administrator", RESEARCHER: "Researcher", ANALYST: "Analyst", VIEWER: "Viewer" }[role]}</span></>}</p>
             <p className="home-note">{ROLE_NOTE[role]}{role === "RESEARCHER" && datasetsStatus === "ready" && datasets.length > 0 ? ` You have uploaded ${plural(myOwnUploads, "dataset", "datasets")}.` : ""}</p>
           </div>
           {actions}
@@ -108,13 +108,36 @@ export default function Home({
 
         {firstUse ? (
           <section className="home-first" aria-labelledby="home-first">
-            <h2 id="home-first">{personal ? "Your workspace has no datasets yet" : "Your organisation has no datasets yet"}</h2>
-            <ol>
-              <li><strong>Upload a dataset.</strong> A CSV or Excel file up to {UPLOAD_MAX_MB} MB. Columns that look like personal identifiers are masked.</li>
-              <li><strong>Ask a question.</strong> Hosptic picks a suitable statistical method, runs it and explains the result.</li>
-              <li><strong>Create a report.</strong> Under any answer, Create PDF report saves it under Reports{personal ? "" : " for everyone in the organisation"}.</li>
+            <div className="home-first-head">
+              <h2 id="home-first">Get started</h2>
+              <p>{personal ? "Your workspace is empty." : "Your organisation has no datasets yet."} Three steps take you from a file to a PDF report.</p>
+            </div>
+            <ol className="home-steps">
+              <li className="home-step is-current">
+                <span className="home-step-dot" aria-hidden="true" />
+                <div className="home-step-body">
+                  <h3>Upload a dataset</h3>
+                  <p>A CSV or Excel file up to {UPLOAD_MAX_MB} MB. Columns that look like personal identifiers are masked.</p>
+                  {permissions.uploadDatasets
+                    ? <button type="button" className="btn primary home-step-cta" onClick={onUpload}><Upload size={15} aria-hidden="true" /> Upload dataset</button>
+                    : <p className="home-step-note">Uploading needs an Administrator or Researcher. Ask one of them to add the first dataset.</p>}
+                </div>
+              </li>
+              <li className="home-step">
+                <span className="home-step-dot" aria-hidden="true" />
+                <div className="home-step-body">
+                  <h3>Ask a question</h3>
+                  <p>Hosptic picks a suitable statistical method, runs it and explains the result.</p>
+                </div>
+              </li>
+              <li className="home-step">
+                <span className="home-step-dot" aria-hidden="true" />
+                <div className="home-step-body">
+                  <h3>Create a report</h3>
+                  <p>Under any answer, Create PDF report saves it under Reports{personal ? "" : " for everyone in the organisation"}.</p>
+                </div>
+              </li>
             </ol>
-            {!permissions.uploadDatasets && <p className="home-empty">Uploading needs an Administrator or Researcher. Ask one of them to add the first dataset.</p>}
           </section>
         ) : (
           <>
