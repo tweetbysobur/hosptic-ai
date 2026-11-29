@@ -20,6 +20,15 @@ enum Role {
 // PROVIDER: an organisation with members and roles (Hosptic Provider).
 // PERSONAL: one person's private workspace (Hosptic Public). It has exactly one member and
 // cannot be joined or managed as an organisation.
+// Who may read an analysis. PRIVATE: its creator only (analyses asked in a conversation, and all
+// analyses in a personal workspace). ORGANIZATION: every member, subject to role permissions.
+// Set by the backend at creation; never chosen by the client and never changed by deleting a
+// conversation or creating a report.
+enum AnalysisVisibility {
+  PRIVATE
+  ORGANIZATION
+}
+
 enum WorkspaceKind {
   PROVIDER
   PERSONAL
@@ -193,6 +202,7 @@ model Analysis {
   errorMessage   String?
   conversationId String?        @db.Uuid
   followUpOfId   String?        @db.Uuid
+  visibility     AnalysisVisibility @default(PRIVATE)
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -208,6 +218,7 @@ model Analysis {
   @@index([organizationId, createdAt])
   @@index([organizationId, datasetId])
   @@index([conversationId, createdAt])
+  @@index([organizationId, visibility, createdAt])
 }
 
 /// An analysis thread. Private to the user who created it, inside one organisation.

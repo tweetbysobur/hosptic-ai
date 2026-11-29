@@ -89,7 +89,9 @@ export default function Home({
   const figures = [
     { label: "Datasets", value: datasetsStatus === "ready" ? datasets.length : null, note: datasetsStatus === "ready" && datasets.length ? `${readyDatasets.reduce((a, d) => a + (d.rowCount || 0), 0).toLocaleString()} rows in ready datasets` : null, onOpen: () => onNavigate("datasets") },
     { label: "Reports", value: reportsStatus === "ready" ? reports.length : null, note: newestReports[0] ? `Latest ${ago(newestReports[0].created).toLowerCase()}` : null, onOpen: () => onNavigate("reports") },
-    { label: "Analyses run", value: analyses.status === "ready" ? analyses.total : null, note: analyses.items[0] ? `Latest ${ago(analyses.items[0].createdAt).toLowerCase()}` : null },
+    // Analyses asked in a conversation are private to whoever asked them, so this counts the
+    // organisation-wide analyses plus the member's own, not every analysis in the organisation.
+    { label: personal ? "Your analyses" : "Analyses you can see", value: analyses.status === "ready" ? analyses.total : null, note: analyses.items[0] ? `Latest ${ago(analyses.items[0].createdAt).toLowerCase()}` : null },
   ];
 
   return (

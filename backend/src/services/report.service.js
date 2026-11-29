@@ -9,6 +9,7 @@ const { paginate, pageMeta } = require("../utils/http");
 const { notFound, unprocessable, forbidden, conflict } = require("../utils/AppError");
 const { safeFileName } = require("../utils/filename");
 const logger = require("../utils/logger");
+const { visibleTo } = require("./visibility");
 
 // List and detail views read only these fields. Analysis results are not loaded.
 const REPORT_SELECT = {
@@ -29,13 +30,16 @@ const REPORT_SELECT = {
       analysisType: true,
       status: true,
       conversationId: true,
+      userId: true,
       createdAt: true,
       dataset: { select: { id: true, name: true, fileType: true, rowCount: true, columnCount: true, deletedAt: true } },
     },
   },
 };
 
-const reportView = (r) => ({
+// A report is shared with the organisation. The conversation its analysis came from is private,
+// so the link to it is returned only to that analysis's creator.
+const reportView = (r, auth) => ({
   id: r.id,
   analysisId: r.analysisId,
   title: r.title,
@@ -53,7 +57,7 @@ const reportView = (r) => ({
         analysisType: r.analysis.analysisType,
         method: METHOD_NAMES[r.analysis.analysisType] || null,
         status: r.analysis.status,
-        conversationId: r.analysis.conversationId,
+        conversationId: auth && r.analysis.userId === auth.userId ? r.analysis.conversationId : null,
         createdAt: r.analysis.createdAt,
       }
     : undefined,
@@ -70,10 +74,15 @@ const reportView = (r) => ({
       : undefined,
 });
 
-/** Loads everything the PDF needs for one analysis inside the caller's tenant. */
-async function loadReportContext(tx, auth, analysisId) {
+/**
+ * Loads everything the PDF needs for one analysis inside the caller's tenant.
+ * newReport: a report may be made only from an analysis the caller can read (organisation-wide, or
+ * their own private one). Re-rendering an existing report on rename reads the analysis it was made
+ * from, whoever owns it: that content is already in the shared PDF.
+ */
+async function loadReportContext(tx, auth, analysisId, { newReport = false } = {}) {
   const analysis = await tx.analysis.findFirst({
-    where: { id: analysisId, organizationId: auth.organizationId },
+    where: newReport ? { id: analysisId, ...visibleTo(auth) } : { id: analysisId, organizationId: auth.organizationId },
     include: { result: true, dataset: true },
   });
   if (!analysis) throw notFound("Analysis not found");
@@ -128,7 +137,7 @@ function assertCanManageReport(auth, report, verb) {
 
 async function createReport(auth, { analysisId, title }) {
   const context = await withTenant(auth.organizationId, async (tx) => {
-    const loaded = await loadReportContext(tx, auth, analysisId);
+    const loaded = await loadReportContext(tx, auth, analysisId, { newReport: true });
     const report = await tx.report.create({
       data: {
         id: randomUUID(),
@@ -160,13 +169,13 @@ async function createReport(auth, { analysisId, title }) {
         resourceId: context.report.id,
         metadata: { analysisId: context.analysis.id },
       });
-      return reportView(await selectReport(tx, auth, context.report.id));
+      return reportView(await selectReport(tx, auth, context.report.id), auth);
     }, auth.userId);
   } catch (err) {
     logger.error("report.failed", { reportId: context.report.id, category: (err && (err.code || err.name)) || "unknown" });
     return withTenant(auth.organizationId, async (tx) => {
       await tx.report.update({ where: { id: context.report.id }, data: { status: "FAILED" } });
-      return reportView(await selectReport(tx, auth, context.report.id));
+      return reportView(await selectReport(tx, auth, context.report.id), auth);
     }, auth.userId);
   }
 }
@@ -182,12 +191,12 @@ async function listReports(auth, query) {
       tx.report.findMany({ where, orderBy: { createdAt: "desc" }, skip, take, select: REPORT_SELECT }),
       tx.report.count({ where }),
     ]);
-    return { items: items.map(reportView), meta: pageMeta({ page, pageSize }, total) };
+    return { items: items.map((r) => reportView(r, auth)), meta: pageMeta({ page, pageSize }, total) };
   }, auth.userId);
 }
 
 async function getReport(auth, id) {
-  return withTenant(auth.organizationId, async (tx) => reportView(await selectReport(tx, auth, id)), auth.userId);
+  return withTenant(auth.organizationId, async (tx) => reportView(await selectReport(tx, auth, id), auth), auth.userId);
 }
 
 /**
@@ -225,7 +234,7 @@ async function renameReport(auth, id, { title }) {
       resourceId: report.id,
       metadata: { previousTitle: report.title },
     });
-    return reportView(await selectReport(tx, auth, report.id));
+    return reportView(await selectReport(tx, auth, report.id), auth);
   }, auth.userId);
 }
 

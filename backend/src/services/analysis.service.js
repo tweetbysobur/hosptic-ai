@@ -56,8 +56,19 @@ const analysisView = (a) => ({
 
 // A serverless function stops after 300 seconds (vercel.json maxDuration). An analysis still marked
 // PROCESSING well after that was cut off and will never finish, so it may be retried.
+const { visibleTo } = require("./visibility");
 const STALE_PROCESSING_MS = 6 * 60 * 1000;
 const isStale = (analysis) => Date.now() - new Date(analysis.updatedAt).getTime() > STALE_PROCESSING_MS;
+
+/**
+ * Visibility is decided here, never by the request: private inside a conversation and in a personal
+ * (Hosptic Public) workspace, organisation-wide otherwise. It never changes afterwards.
+ */
+async function visibilityFor(tx, auth, conversation) {
+  if (conversation) return "PRIVATE";
+  const workspace = await tx.organization.findUnique({ where: { id: auth.organizationId }, select: { kind: true } });
+  return workspace && workspace.kind === "PROVIDER" ? "ORGANIZATION" : "PRIVATE";
+}
 
 async function createAnalysis(auth, { datasetId, question, conversationId }) {
   const analysis = await withTenant(
@@ -81,6 +92,7 @@ async function createAnalysis(auth, { datasetId, question, conversationId }) {
           question,
           status: "PENDING",
           conversationId: conversation ? conversation.id : null,
+          visibility: await visibilityFor(tx, auth, conversation),
         },
       });
       if (conversation) {
@@ -111,7 +123,7 @@ async function createAnalysis(auth, { datasetId, question, conversationId }) {
  */
 async function executeAnalysis(auth, analysisId) {
   const context = await withTenant(auth.organizationId, async (tx) => {
-    const analysis = await tx.analysis.findFirst({ where: { id: analysisId, organizationId: auth.organizationId } });
+    const analysis = await tx.analysis.findFirst({ where: { id: analysisId, ...visibleTo(auth) } });
     if (!analysis) throw notFound("Analysis not found");
     if (analysis.status === "PROCESSING" && !isStale(analysis)) throw conflict("This analysis is already running");
     const dataset = await tx.dataset.findFirst({
@@ -258,7 +270,7 @@ async function loadPreviousTurns(tx, auth, analysis) {
 async function getAnalysis(auth, id) {
   return withTenant(auth.organizationId, async (tx) => {
     const analysis = await tx.analysis.findFirst({
-      where: { id, organizationId: auth.organizationId },
+      where: { id, ...visibleTo(auth) },
       include: { result: true, followUpOf: { select: { id: true, question: true } } },
     });
     if (!analysis) throw notFound("Analysis not found");
@@ -270,7 +282,7 @@ async function listAnalyses(auth, query) {
   const { page, pageSize, skip, take } = paginate(query);
   return withTenant(auth.organizationId, async (tx) => {
     const where = {
-      organizationId: auth.organizationId,
+      ...visibleTo(auth),
       ...(query.datasetId ? { datasetId: query.datasetId } : {}),
     };
     const [items, total] = await Promise.all([
@@ -289,7 +301,7 @@ async function listAnalyses(auth, query) {
 
 async function retryAnalysis(auth, id) {
   const analysis = await withTenant(auth.organizationId, (tx) =>
-    tx.analysis.findFirst({ where: { id, organizationId: auth.organizationId } }), auth.userId);
+    tx.analysis.findFirst({ where: { id, ...visibleTo(auth) } }), auth.userId);
   if (!analysis) throw notFound("Analysis not found");
   if (auth.role !== "ORGANIZATION_ADMIN" && analysis.userId !== auth.userId) {
     throw new AppError(403, "You can retry only your own analyses", "FORBIDDEN");

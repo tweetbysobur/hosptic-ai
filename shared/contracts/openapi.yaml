@@ -575,6 +575,11 @@ paths:
     get:
       tags: [Analysis]
       summary: List analyses
+      description: >-
+        Analyses the caller may read: organisation-wide ones and the caller's own private ones.
+        Analyses asked in a conversation, and every analysis in a personal workspace, are private to
+        their creator, administrators included. Visibility is set by the backend at creation and never
+        changes, including when the conversation is deleted or a report is made from the analysis.
       x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       parameters:
         - $ref: "#/components/parameters/Page"
