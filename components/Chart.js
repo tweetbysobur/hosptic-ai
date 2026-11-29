@@ -4,6 +4,7 @@ import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, ErrorBar,
   ReferenceLine, ComposedChart, Line, Area, ScatterChart, Scatter, ZAxis,
 } from "recharts";
+import { formatNumber } from "@/lib/workspace/stats-format";
 
 const C = {
   primary: "var(--chart-primary)",
@@ -14,7 +15,21 @@ const C = {
   axis: "#858b98",
 };
 const tick = { fontSize: 12, fill: C.axis };
-const fmt = (v, unit) => (v === null || v === undefined ? "—" : `${Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 })}${unit === "%" ? "%" : unit ? ` ${unit.trim()}` : ""}`);
+// Same number format as the summary and the PDF.
+const fmt = (v, unit) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? "—" : `${formatNumber(Number(v))}${unit === "%" ? "%" : unit ? ` ${unit.trim()}` : ""}`);
+const short = (text, max) => { const t = String(text ?? ""); return t.length > max ? `${t.slice(0, max - 1)}…` : t; };
+
+// Group label with its sample size on a second line, shortened so labels never collide.
+function GroupTick({ x, y, payload, data, xKey, max }) {
+  const row = data.find((d) => String(d[xKey]) === String(payload.value));
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <title>{String(payload.value)}</title>
+      <text textAnchor="middle" y={12} fontSize={12} fill="#5a606c">{short(payload.value, max)}</text>
+      {row?.n !== undefined && <text textAnchor="middle" y={27} fontSize={11} fill={C.axis}>n = {formatNumber(row.n)}</text>}
+    </g>
+  );
+}
 
 function Tip({ active, payload, label, rows }) {
   if (!active || !payload || !payload.length) return null;
@@ -175,7 +190,7 @@ function ScatterPlot({ chart }) {
         <YAxis type="number" dataKey="y" name={chart.yLabel} tick={tick} tickLine={false} axisLine={false} width={48} domain={["auto", "auto"]}
           label={{ value: chart.yLabel, angle: -90, position: "insideLeft", fontSize: 12, fill: C.axis, dy: 50 }} />
         <ZAxis range={[18, 18]} />
-        <Tooltip cursor={{ strokeDasharray: "3 3" }} content={<Tip rows={(d) => [[chart.xLabel, d.x], [chart.yLabel, d.y]]} />} />
+        <Tooltip cursor={{ strokeDasharray: "3 3" }} content={<Tip rows={(d) => [[chart.xLabel, fmt(d.x)], [chart.yLabel, fmt(d.y)]]} />} />
         <Scatter data={chart.data} fill={C.primary} fillOpacity={0.35} isAnimationActive={false} />
         <Scatter data={chart.trend} line={{ stroke: C.highlight, strokeWidth: 2 }} shape={() => <g />} isAnimationActive={false} legendType="none" />
       </ScatterChart>
@@ -218,10 +233,11 @@ function BoxPlot({ chart }) {
     );
   };
   return (
-    <ResponsiveContainer width="100%" height={300}>
-      <BarChart data={data} margin={{ top: 12, right: 8, left: 0, bottom: 4 }} barCategoryGap="30%">
+    <ResponsiveContainer width="100%" height={320}>
+      <BarChart data={data} margin={{ top: 12, right: 8, left: 0, bottom: 8 }} barCategoryGap="30%">
         <CartesianGrid vertical={false} stroke={C.grid} />
-        <XAxis dataKey={chart.xKey} tick={tick} tickLine={false} axisLine={{ stroke: "#d9d2cf" }} interval={0} />
+        <XAxis dataKey={chart.xKey} tickLine={false} axisLine={{ stroke: "#d9d2cf" }} interval={0} height={40}
+          tick={<GroupTick data={data} xKey={chart.xKey} max={Math.max(6, Math.floor(56 / Math.max(1, data.length)))} />} />
         <YAxis tick={tick} tickLine={false} axisLine={false} width={48}
           label={{ value: chart.yLabel, angle: -90, position: "insideLeft", fontSize: 12, fill: C.axis, dy: 50 }} />
         <Tooltip cursor={{ fill: "rgba(37,42,52,0.05)" }}

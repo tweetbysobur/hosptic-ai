@@ -44,6 +44,7 @@ export function Evidence({ items }) {
                 <div className="stat-cell" key={s.label}>
                   <dt>{s.label}</dt>
                   <dd className="tnum">{s.value}</dd>
+                  {s.note && <dd className="stat-note">{s.note}</dd>}
                 </div>
               ))}
             </dl>
@@ -76,7 +77,7 @@ export function Technical({ technical, defaultOpen = false }) {
           <div><h4>Assumptions</h4><ul>{technical.assumptions.map((a) => <li key={a}>{a}</li>)}</ul></div>
         )}
         {technical.limitations?.length > 0 && (
-          <div><h4>Limitations</h4><ul>{technical.limitations.map((a) => <li key={a}>{a}</li>)}</ul></div>
+          <div><h4>How the explanation was written</h4><ul>{technical.limitations.map((a) => <li key={a}>{a}</li>)}</ul></div>
         )}
       </div>
     </details>
@@ -120,6 +121,29 @@ function ReportAction({ response, existing, onCreate, onDownload }) {
   );
 }
 
+function ResultSummary({ summary }) {
+  const rows = [
+    ["Method", summary.method],
+    ["Variables", summary.variables],
+    ["Sample", summary.sample],
+  ].filter(([, v]) => v);
+  const v = summary.verdict;
+  return (
+    <div className="resp-summary">
+      <dl>
+        {rows.map(([k, val]) => <div key={k}><dt>{k}</dt><dd className="tnum">{val}</dd></div>)}
+        {v && (
+          <div>
+            <dt>Result</dt>
+            <dd><span className={`sig-dot ${v.significant ? "on" : ""}`} aria-hidden="true" />{v.label}{v.p ? <span className="tnum"> ({v.p})</span> : null}</dd>
+          </div>
+        )}
+      </dl>
+      {v && <p className="resp-summary-note">{v.note}</p>}
+    </div>
+  );
+}
+
 export default function Response({ response, onAsk, onOpenReport, onDownloadReport, onCreateReport = null, existingReport = null, showDataset = true }) {
   const r = response;
   // A report confirmation is one row: what was made and how to get it.
@@ -144,6 +168,9 @@ export default function Response({ response, onAsk, onOpenReport, onDownloadRepo
       {/* Layer 1: main finding */}
       <h2 className="resp-headline">{r.headline}</h2>
 
+      {/* What was analysed and, for tests, whether the result is statistically significant */}
+      {r.summary && <ResultSummary summary={r.summary} />}
+
       {/* Layer 2: plain-language explanation */}
       <div className="resp-explain">
         {(r.explanation || []).map((p, i) => <p key={i}>{p}</p>)}
@@ -162,6 +189,13 @@ export default function Response({ response, onAsk, onOpenReport, onDownloadRepo
         <section>
           <h3 className="layer-heading">What this means</h3>
           <ul className="interp">{r.interpretation.map((t) => <li key={t}>{t}</li>)}</ul>
+        </section>
+      )}
+
+      {r.limitations?.length > 0 && (
+        <section aria-label="Limitations">
+          <h3 className="layer-heading">Limitations</h3>
+          <ul className="resp-limits">{r.limitations.map((t) => <li key={t}>{t}</li>)}</ul>
         </section>
       )}
 

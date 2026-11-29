@@ -54,19 +54,23 @@ const anova = (pValue, pValueDisplay) => ({
   visualizationData: { type: "groupSummary", variable: "length_of_stay", groups: [{ group: "Medical", min: 4, q1: 5, median: 6, q3: 7, max: 8, mean: 6, sampleSize: 50 }] },
 });
 
-test("the statistics strip leaves out the p-value the headline already shows", () => {
+test("sample size and p-value sit in the summary, not in the strip", () => {
   const a = anova(0.00001, "<0.0001");
   const headline = headlineFor(a);
   assert.match(headline, /p < 0\.0001$/);
-  const labels = statsItems(a, headline).map((s) => s.label);
-  assert.ok(!labels.includes("p-value"), labels.join(","));
-  assert.ok(labels.includes("F") && labels.includes("Sample size"));
+  const labels = statsItems(a).map((s) => s.label);
+  assert.ok(!labels.includes("p-value") && !labels.includes("Sample size"), labels.join(","));
+  assert.ok(labels.includes("F") && labels.includes("eta squared"));
+  const r = analysisToResponse(a, null);
+  assert.equal(r.summary.verdict.p, null, "the headline already quotes the p-value");
+  assert.match(r.summary.verdict.label, /^Statistically significant at the 5% level$/);
 });
 
-test("the strip keeps the p-value when the headline does not show it", () => {
-  const a = { analysisType: "DESCRIPTIVE", results: { pValue: 0.2, pValueDisplay: "0.2", sampleSize: 10 } };
-  const items = statsItems(a, "Summary of age");
-  assert.deepEqual(items.find((s) => s.label === "p-value"), { label: "p-value", value: "0.2" });
+test("the summary quotes the p-value when the headline does not", () => {
+  const a = { analysisType: "DESCRIPTIVE", methodology: { variables: { outcome: "Age" } }, results: { pValue: 0.2, pValueDisplay: "0.2", sampleSize: 10 } };
+  const r = analysisToResponse(a, null);
+  assert.equal(r.summary.verdict.p, "p = 0.2");
+  assert.equal(r.summary.verdict.significant, false);
 });
 
 test("group charts are titled with the real grouping column", () => {

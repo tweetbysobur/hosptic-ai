@@ -119,7 +119,9 @@ export default function Workspace({ conversation, datasets, selectedDatasets, on
           ref={taRef}
           rows={1}
           value={text}
-          placeholder={messages.length ? "Ask a follow-up question…" : "Ask a question about your hospital data…"}
+          placeholder={messages.length
+            ? `Ask a follow-up about ${primary?.name || conversation?.dataset?.name || "this dataset"}…`
+            : starters[0] ? `Ask about ${primary.name}, for example: ${starters[0].q}` : "Ask a question about your hospital data…"}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
