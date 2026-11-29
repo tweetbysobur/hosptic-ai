@@ -1,9 +1,19 @@
 const { withTenant } = require("../db/tenant");
-const { notFound, conflict, badRequest } = require("../utils/AppError");
+const { notFound, conflict, badRequest, forbidden } = require("../utils/AppError");
 const { recordAudit } = require("./audit.service");
 const { getPrisma } = require("../db/prisma");
 
-const orgView = (org) => ({ id: org.id, name: org.name, slug: org.slug, email: org.email, createdAt: org.createdAt });
+const orgView = (org) => ({ id: org.id, name: org.name, slug: org.slug, email: org.email, kind: org.kind, createdAt: org.createdAt });
+
+/**
+ * A personal (Hosptic Public) workspace has one member and no settings to manage. Checked here as
+ * well as by the role table, so a future permission change cannot open one up.
+ */
+async function assertProviderWorkspace(tx, auth, action) {
+  const org = await tx.organization.findUnique({ where: { id: auth.organizationId }, select: { kind: true } });
+  if (!org) throw notFound("Organisation not found");
+  if (org.kind === "PERSONAL") throw forbidden(`A personal workspace cannot ${action}`);
+}
 
 async function getOrganization(auth) {
   return withTenant(auth.organizationId, async (tx) => {
@@ -15,6 +25,7 @@ async function getOrganization(auth) {
 
 async function updateOrganization(auth, changes) {
   return withTenant(auth.organizationId, async (tx) => {
+    await assertProviderWorkspace(tx, auth, "be renamed");
     const org = await tx.organization.update({
       where: { id: auth.organizationId },
       data: { ...(changes.name !== undefined ? { name: changes.name } : {}), ...(changes.email !== undefined ? { email: changes.email } : {}) },
@@ -71,6 +82,7 @@ async function inviteMember(auth, { email, role }) {
     throw notFound("No account exists for this email. The person must register first.");
   }
   return withTenant(auth.organizationId, async (tx) => {
+    await assertProviderWorkspace(tx, auth, "have members added");
     const existing = await tx.membership.findFirst({
       where: { organizationId: auth.organizationId, userId: user.id },
     });
@@ -93,6 +105,7 @@ async function inviteMember(auth, { email, role }) {
 
 async function updateMember(auth, membershipId, changes) {
   return withTenant(auth.organizationId, async (tx) => {
+    await assertProviderWorkspace(tx, auth, "have its members changed");
     const target = await tx.membership.findFirst({
       where: { id: membershipId, organizationId: auth.organizationId },
     });
@@ -125,6 +138,7 @@ async function updateMember(auth, membershipId, changes) {
 
 async function removeMember(auth, membershipId) {
   return withTenant(auth.organizationId, async (tx) => {
+    await assertProviderWorkspace(tx, auth, "have its members removed");
     const target = await tx.membership.findFirst({
       where: { id: membershipId, organizationId: auth.organizationId },
     });

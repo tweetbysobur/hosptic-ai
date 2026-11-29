@@ -42,7 +42,7 @@ function LoadError({ error, onRetry, what }) {
   );
 }
 
-export default function DatasetDetail({ datasetId, adapter, permissions, onBack, onAnalyse, onDelete, canDelete = () => false, onRename = null, canRename = () => false, currentName = null, initialTab = "columns" }) {
+export default function DatasetDetail({ personal = false, datasetId, adapter, permissions, onBack, onAnalyse, onDelete, canDelete = () => false, onRename = null, canRename = () => false, currentName = null, initialTab = "columns" }) {
   const [tab, setTab] = useState(TABS.some(([k]) => k === initialTab) ? initialTab : "columns");
   const [detail, retryDetail] = useResource(() => adapter.getDataset(datasetId), [datasetId]);
   const [downloading, setDownloading] = useState(false);
@@ -81,7 +81,7 @@ export default function DatasetDetail({ datasetId, adapter, permissions, onBack,
         {detail.status === "error" && (detail.error?.kind === "missing" ? (
           <div className="ds-gone" role="alert">
             <h1>This dataset is no longer available</h1>
-            <p>It may have been deleted by someone in your organisation. Analyses and reports made from it stay readable.</p>
+            <p>{personal ? "It may have been deleted on another device." : "It may have been deleted by someone in your organisation."} Analyses and reports made from it stay readable.</p>
             <button type="button" className="btn" onClick={onBack}><ArrowLeft size={14} /> Back to datasets</button>
           </div>
         ) : <LoadError error={detail.error} onRetry={retryDetail} what="dataset" />)}

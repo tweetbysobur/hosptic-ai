@@ -122,7 +122,7 @@ async function selectReport(tx, auth, id) {
 /** Administrators may change any report. Researchers only the ones they generated. */
 function assertCanManageReport(auth, report, verb) {
   if (auth.role === "ORGANIZATION_ADMIN") return;
-  if (auth.role === "RESEARCHER" && report.generatedById === auth.userId) return;
+  if ((auth.role === "RESEARCHER" || auth.role === "PERSONAL_OWNER") && report.generatedById === auth.userId) return;
   throw forbidden(`Researchers can ${verb} only the reports they generated`);
 }
 

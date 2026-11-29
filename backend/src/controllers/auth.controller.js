@@ -10,9 +10,9 @@ function applySession(res, session) {
   });
 }
 
-async function register(req, res, next) {
+const registerWith = (create) => async function registerHandler(req, res, next) {
   try {
-    const result = await authService.register(req.body);
+    const result = await create(req.body);
     applySession(res, result.session);
     res.status(201).json({
       success: true,
@@ -21,7 +21,11 @@ async function register(req, res, next) {
   } catch (err) {
     next(err);
   }
-}
+};
+
+// Hosptic Provider (creates an organisation) and Hosptic Public (creates a personal workspace).
+const register = registerWith((body) => authService.register(body));
+const registerPersonal = registerWith((body) => authService.registerPersonal(body));
 
 async function login(req, res, next) {
   try {
@@ -73,4 +77,4 @@ async function me(req, res, next) {
   }
 }
 
-module.exports = { register, login, logout, refresh, me };
+module.exports = { register, registerPersonal, login, logout, refresh, me };

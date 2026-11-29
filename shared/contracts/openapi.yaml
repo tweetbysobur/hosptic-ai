@@ -70,6 +70,37 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /api/v1/auth/register/personal:
+    post:
+      tags: [Auth]
+      summary: Register a personal Hosptic Public account
+      description: >-
+        Creates the user and a private workspace (organization.kind PERSONAL) with the user as its only
+        member (role PERSONAL_OWNER), in one transaction. No organisation fields are accepted. Nobody can
+        be added to a personal workspace and it has no settings to change. Sets auth cookies.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [fullName, email, password]
+              properties:
+                fullName: { type: string, minLength: 2, maxLength: 120 }
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, minLength: 10, maxLength: 128 }
+      responses:
+        "201":
+          description: Registered and signed in to the personal workspace
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   /api/v1/auth/login:
     post:
       tags: [Auth]
@@ -133,7 +164,7 @@ paths:
     get:
       tags: [Auth]
       summary: Current user, organisation and role
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       responses:
         "200":
           description: Current session
@@ -155,7 +186,7 @@ paths:
     get:
       tags: [Organization]
       summary: Get the current organisation
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       responses:
         "200":
           description: Organisation
@@ -298,7 +329,7 @@ paths:
         The file content is validated, not only the extension. CSV must be UTF-8. Macro-enabled workbooks are rejected.
         Limits: MAX_UPLOAD_MB (default 10), 100000 rows, 200 columns.
         The file is stored privately at organizations/{organizationId}/datasets/{datasetId}/original.{ext}.
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/CsrfHeader" }]
       requestBody:
         required: true
@@ -335,7 +366,7 @@ paths:
     get:
       tags: [Datasets]
       summary: List datasets
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
@@ -360,7 +391,7 @@ paths:
     get:
       tags: [Datasets]
       summary: Get dataset metadata and columns
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       responses:
         "200":
           description: Dataset
@@ -380,7 +411,7 @@ paths:
         Changes only `name` and `description`. The stored file, columns and quality report are not touched.
         Researchers can change only datasets they uploaded. Deleted datasets and other organisations' datasets are 404.
         Writes the audit entry dataset.updated.
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/CsrfHeader" }]
       requestBody:
         required: true
@@ -414,7 +445,7 @@ paths:
       description: |
         Soft-deletes the dataset and removes the raw file from storage. Analyses and reports are kept.
         Researchers can delete only datasets they uploaded.
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/CsrfHeader" }]
       responses:
         "200":
@@ -430,7 +461,7 @@ paths:
       tags: [Datasets]
       summary: First rows of a dataset
       description: Columns flagged as personal data are returned as "[masked]".
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, PERSONAL_OWNER]
       parameters:
         - $ref: "#/components/parameters/IdPath"
         - name: limit
@@ -459,7 +490,7 @@ paths:
     get:
       tags: [Datasets]
       summary: Data quality report
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/IdPath" }]
       responses:
         "200":
@@ -478,7 +509,7 @@ paths:
       tags: [Datasets]
       summary: Short-lived signed URL for the original file
       description: Requires S3-compatible storage. Returns 501 with local storage. The URL expires in 300 seconds.
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/IdPath" }]
       responses:
         "200":
@@ -508,7 +539,7 @@ paths:
         validates the recommendation, computes the statistics in JavaScript, then asks Z.ai to explain them.
         The explanation is checked against the computed numbers and the p-value. If it fails the check,
         `interpretation` is null and a limitation explains why. A failed run returns status FAILED with `errorMessage`.
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/CsrfHeader" }]
       requestBody:
         required: true
@@ -544,7 +575,7 @@ paths:
     get:
       tags: [Analysis]
       summary: List analyses
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
@@ -570,7 +601,7 @@ paths:
     get:
       tags: [Analysis]
       summary: Get one analysis
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/IdPath" }]
       responses:
         "200":
@@ -589,7 +620,7 @@ paths:
       tags: [Analysis]
       summary: Re-run a FAILED analysis
       description: Only the analysis owner or an ORGANIZATION_ADMIN can retry. Only FAILED analyses can be retried.
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, PERSONAL_OWNER]
       parameters:
         - $ref: "#/components/parameters/IdPath"
         - $ref: "#/components/parameters/CsrfHeader"
@@ -611,7 +642,7 @@ paths:
     post:
       tags: [Reports]
       summary: Generate a PDF report for a completed analysis
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/CsrfHeader" }]
       requestBody:
         required: true
@@ -639,7 +670,7 @@ paths:
     get:
       tags: [Reports]
       summary: List reports
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
@@ -666,7 +697,7 @@ paths:
     get:
       tags: [Reports]
       summary: Get one report
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/IdPath" }]
       responses:
         "200":
@@ -686,7 +717,7 @@ paths:
       description: |
         A READY report's PDF is rendered again from the stored analysis with the new title, keeping the original
         date and author, and replaces the stored file. Researchers can rename only reports they generated.
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/IdPath" }, { $ref: "#/components/parameters/CsrfHeader" }]
       requestBody:
         required: true
@@ -721,7 +752,7 @@ paths:
         Deletes the record and the stored PDF in one transaction. The file is removed last; if storage fails the
         transaction rolls back, the report stays and the response is 500. The analysis is kept.
         Researchers can delete only reports they generated. Writes the audit entry report.deleted.
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/IdPath" }, { $ref: "#/components/parameters/CsrfHeader" }]
       responses:
         "200":
@@ -740,7 +771,7 @@ paths:
       tags: [Reports]
       summary: Download the report PDF
       description: Streams the PDF after checking the caller's organisation. Responses are marked private, no-store.
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/IdPath" }]
       responses:
         "200":
@@ -756,7 +787,7 @@ paths:
       tags: [Conversations]
       summary: Start a conversation about a dataset
       description: Conversations are private to their creator, inside one organisation. Add turns with POST /analysis and conversationId.
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/CsrfHeader" }]
       requestBody:
         required: true
@@ -788,7 +819,7 @@ paths:
       tags: [Conversations]
       summary: List the caller's conversations
       description: Only the caller's own, newest activity first.
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
@@ -817,7 +848,7 @@ paths:
       tags: [Conversations]
       summary: Open a conversation with all its turns
       description: Another user's or organisation's conversation is 404.
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/IdPath" }]
       responses:
         "200":
@@ -840,7 +871,7 @@ paths:
     patch:
       tags: [Conversations]
       summary: Rename a conversation
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       description: Owner only. Others get 404.
       parameters: [{ $ref: "#/components/parameters/IdPath" }, { $ref: "#/components/parameters/CsrfHeader" }]
       requestBody:
@@ -870,7 +901,7 @@ paths:
       tags: [Conversations]
       summary: Delete a conversation
       description: Owner only. The analyses stay as organisation records with conversationId set to null. Reports are kept.
-      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      x-permissions: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
       parameters: [{ $ref: "#/components/parameters/IdPath" }, { $ref: "#/components/parameters/CsrfHeader" }]
       responses:
         "200":
@@ -985,7 +1016,7 @@ components:
                   message: { type: string }
     Role:
       type: string
-      enum: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER]
+      enum: [ORGANIZATION_ADMIN, RESEARCHER, ANALYST, VIEWER, PERSONAL_OWNER]
     RegisterRequest:
       type: object
       required: [fullName, email, password, organizationName]
@@ -1040,6 +1071,10 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         slug: { type: string }
+        kind:
+          type: string
+          enum: [PROVIDER, PERSONAL]
+          description: PROVIDER is an organisation (Hosptic Provider). PERSONAL is one person's private workspace (Hosptic Public).
     Organization:
       allOf:
         - $ref: "#/components/schemas/OrganizationSummary"

@@ -116,10 +116,11 @@ try {
   if (PHASES.includes("onboarding")) {
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       const { ctx, page } = await newPage({ width: w, height: h });
-      await page.goto(`${BASE}/register`, { waitUntil: "networkidle" });
+      // Registration now starts with Provider or Public; the organisation paths follow Provider.
+      await page.goto(`${BASE}/register?start=provider`, { waitUntil: "networkidle" });
       const title = await page.locator("h1").textContent();
-      const choices = await page.locator("ul[aria-label='Ways to get started'] button").allTextContents();
-      check(`${w}px: registration starts with the two paths`, title === "How would you like to get started with Hosptic?" && choices.length === 2 && choices[0].startsWith("Create an organisation") && choices[1].startsWith("Join an existing organisation") && (await page.locator("#fullName").count()) === 0);
+      const choices = await page.locator("ul[aria-label='Ways to get started with Hosptic Provider'] button").allTextContents();
+      check(`${w}px: registration starts with the two paths`, title === "How would you like to get started?" && choices.length === 2 && choices[0].startsWith("Create an organisation") && choices[1].startsWith("Join an existing organisation") && (await page.locator("#fullName").count()) === 0);
       check(`${w}px: the choice screen has no horizontal overflow`, (await overflow(page)) <= 0);
       await shot(page, `ob-${w}-1-choice`);
       await page.click("button:has-text('Join an existing organisation')");
@@ -137,7 +138,7 @@ try {
         check("the join page's Sign in button matches the sign-in page button", joinButtonStyle === signInStyle, `${joinButtonStyle} | ${signInStyle}`);
       }
       await shot(page, `ob-${w}-2-join`);
-      await page.click("button:has-text('All options')");
+      await page.click("button:has-text('Provider options')");
       await page.click("button:has-text('Create an organisation')");
       await page.waitForSelector("#fullName");
       check(`${w}px: creating continues into the registration form`, (await page.locator("h1").textContent()) === "Create your organisation" && (await page.locator("#organizationName").count()) === 1);
@@ -163,7 +164,7 @@ try {
     // A real organisation, created through the form.
     const reg = await newPage();
     const stamp = Date.now().toString(36);
-    await reg.page.goto(`${BASE}/register`, { waitUntil: "networkidle" });
+    await reg.page.goto(`${BASE}/register?start=provider`, { waitUntil: "networkidle" });
     await reg.page.click("button:has-text('Create an organisation')");
     await reg.page.fill("#fullName", "Stage Eight Check");
     await reg.page.fill("#email", `stage8.register.${stamp}@example.org`);

@@ -66,7 +66,7 @@ function RowMenu({ name, items }) {
 const STEPS = [
   {
     title: "Upload a dataset",
-    text: `Add a CSV or Excel file, up to ${UPLOAD_MAX_MB} MB. It is stored privately for your organisation.`,
+    text: `Add a CSV or Excel file, up to ${UPLOAD_MAX_MB} MB. It is stored privately.`,
   },
   {
     title: "Review data quality",
@@ -79,7 +79,7 @@ const STEPS = [
 ];
 
 // The organisation's datasets, or a first-use guide when there are none yet.
-export default function LiveHome({ datasets, status, onRetry, canUpload, canDelete, canRename = () => false, canPreview = true, onUpload, onAnalyse, onDelete, onRename = null, onOpen = null }) {
+export default function LiveHome({ personal = false, datasets, status, onRetry, canUpload, canDelete, canRename = () => false, canPreview = true, onUpload, onAnalyse, onDelete, onRename = null, onOpen = null }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [type, setType] = useState("all");
@@ -163,7 +163,7 @@ export default function LiveHome({ datasets, status, onRetry, canUpload, canDele
         <div className="page-head">
           <div>
             <h1>Datasets</h1>
-            <p>Your organisation&rsquo;s uploaded data. Only members of your organisation can see it.</p>
+            <p>{personal ? "Your uploaded data. Only you can see it." : <>Your organisation&rsquo;s uploaded data. Only members of your organisation can see it.</>}</p>
             <p className="ds-totals tnum">
               {plural(datasets.length, "dataset", "datasets")} · {totals.rows.toLocaleString()} rows · {fileSizeLabel(totals.bytes)} stored
             </p>

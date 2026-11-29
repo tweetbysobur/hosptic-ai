@@ -11,6 +11,7 @@ const ROLE_NOTE = {
   RESEARCHER: "You can upload datasets, run analyses and create reports. You manage the datasets and reports you created.",
   ANALYST: "You can run analyses on your organisation's datasets and read its reports.",
   VIEWER: "You have read-only access to your organisation's datasets and reports.",
+  PERSONAL_OWNER: "Your private workspace. Only you can see your datasets, analyses and reports.",
 };
 
 function greeting(name) {
@@ -58,6 +59,7 @@ function Row({ title, meta, onOpen, aside = null }) {
 // The signed-in starting point. Everything shown comes from the organisation's own records:
 // the dataset, report and conversation lists the workspace already loads, plus the newest analyses.
 export default function Home({
+  personal = false,
   session, orgName, permissions,
   datasets, datasetsStatus, onRetryDatasets,
   reports, reportsStatus, onRetryReports,
@@ -96,7 +98,7 @@ export default function Home({
         <header className="home-head">
           <div className="home-hello">
             <h1>{greeting(session?.user?.fullName)}</h1>
-            <p className="home-org"><span>{orgName}</span><span aria-hidden="true">·</span><span>{{ ORGANIZATION_ADMIN: "Administrator", RESEARCHER: "Researcher", ANALYST: "Analyst", VIEWER: "Viewer" }[role]}</span></p>
+            <p className="home-org">{personal ? <span>Hosptic Public</span> : <><span>{orgName}</span><span aria-hidden="true">·</span><span>{{ ORGANIZATION_ADMIN: "Administrator", RESEARCHER: "Researcher", ANALYST: "Analyst", VIEWER: "Viewer" }[role]}</span></>}</p>
             <p className="home-note">{ROLE_NOTE[role]}{role === "RESEARCHER" && datasetsStatus === "ready" && datasets.length > 0 ? ` You have uploaded ${plural(myOwnUploads, "dataset", "datasets")}.` : ""}</p>
           </div>
           {actions}
@@ -104,11 +106,11 @@ export default function Home({
 
         {firstUse ? (
           <section className="home-first" aria-labelledby="home-first">
-            <h2 id="home-first">Your organisation has no datasets yet</h2>
+            <h2 id="home-first">{personal ? "Your workspace has no datasets yet" : "Your organisation has no datasets yet"}</h2>
             <ol>
               <li><strong>Upload a dataset.</strong> A CSV or Excel file up to {UPLOAD_MAX_MB} MB. Columns that look like personal identifiers are masked.</li>
               <li><strong>Ask a question.</strong> Hosptic picks a suitable statistical method, runs it and explains the result.</li>
-              <li><strong>Create a report.</strong> Under any answer, Create PDF report saves it under Reports for everyone in the organisation.</li>
+              <li><strong>Create a report.</strong> Under any answer, Create PDF report saves it under Reports{personal ? "" : " for everyone in the organisation"}.</li>
             </ol>
             {!permissions.uploadDatasets && <p className="home-empty">Uploading needs an Administrator or Researcher. Ask one of them to add the first dataset.</p>}
           </section>
@@ -130,7 +132,7 @@ export default function Home({
                 status={analyses.status}
                 onRetry={onRetryAnalyses}
                 count={analyses.items.length}
-                empty={permissions.runAnalyses ? "No analyses yet. Start one with New analysis." : "No analyses have been run in this organisation yet."}
+                empty={permissions.runAnalyses ? "No analyses yet. Start one with New analysis." : personal ? "No analyses yet." : "No analyses have been run in this organisation yet."}
               >
                 {analyses.items.map((a) => {
                   const conv = a.userId === me ? ownConversation(a.conversationId) : null;

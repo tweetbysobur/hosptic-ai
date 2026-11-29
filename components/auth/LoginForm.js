@@ -145,7 +145,7 @@ export default function LoginForm({ next, onStepChange }) {
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-semibold text-ink">{m.name}</span>
-                    <span className="mt-0.5 block text-sm text-ink-2">{ROLE_LABELS[m.role]}</span>
+                    <span className="mt-0.5 block text-sm text-ink-2">{m.kind === "PERSONAL" ? "Hosptic Public" : ROLE_LABELS[m.role]}</span>
                   </span>
                   {busy ? <Loader2 size={18} className="spin shrink-0 text-rose" aria-label="Opening" /> : <ChevronRight size={18} className="shrink-0 text-muted" aria-hidden="true" />}
                 </button>

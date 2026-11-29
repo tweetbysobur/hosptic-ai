@@ -71,7 +71,7 @@ const created = (iso) => { const t = relativeTime(iso); return t === "Just now" 
 
 // The organisation's PDF reports. Each row comes from the backend report record plus the analysis
 // it was made from (question, method, dataset).
-export function ReportsLibrary({ reports, status, onRetry, datasetName, onOpen, onDownload, onNewAnalysis, onOpenDataset, findConversation, canManage = () => false, onRename = null, onDelete = null }) {
+export function ReportsLibrary({ personal = false, reports, status, onRetry, datasetName, onOpen, onDownload, onNewAnalysis, onOpenDataset, findConversation, canManage = () => false, onRename = null, onDelete = null }) {
   const [query, setQuery] = useState("");
   const [dataset, setDataset] = useState("all");
   const [period, setPeriod] = useState("any");
@@ -112,7 +112,7 @@ export function ReportsLibrary({ reports, status, onRetry, datasetName, onOpen, 
       <div className="rp-empty">
         <FileText size={28} strokeWidth={1.4} aria-hidden="true" />
         <h2>No reports yet</h2>
-        <p>Run an analysis, then choose Create PDF report under the answer. Reports are saved here for everyone in your organisation.</p>
+        <p>Run an analysis, then choose Create PDF report under the answer. Reports are saved here{personal ? "" : " for everyone in your organisation"}.</p>
         {onNewAnalysis && <button type="button" className="btn primary" onClick={onNewAnalysis}><Plus size={14} /> New analysis</button>}
       </div>
     );
@@ -206,7 +206,7 @@ export function ReportsLibrary({ reports, status, onRetry, datasetName, onOpen, 
         <div className="page-head">
           <div>
             <h1>Reports</h1>
-            <p>PDF reports from your organisation&rsquo;s analyses, saved for every member.</p>
+            <p>{personal ? "PDF reports from your analyses." : <>PDF reports from your organisation&rsquo;s analyses, saved for every member.</>}</p>
             {status === "ready" && reports.length > 0 && (
               <p className="ds-totals tnum">
                 {plural(reports.length, "report", "reports")} from {plural(datasetIds.length, "dataset", "datasets")} · latest {created(latest).replace("Created ", "")}

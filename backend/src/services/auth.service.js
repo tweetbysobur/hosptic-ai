@@ -9,7 +9,8 @@ const { issueSession, storeRefreshToken } = require("./session.service");
 const { slugify } = require("../utils/slug");
 
 const publicUser = (user) => ({ id: user.id, fullName: user.fullName, email: user.email });
-const publicOrganization = (org) => ({ id: org.id, name: org.name, slug: org.slug });
+// kind tells the client which experience to open: PROVIDER (organisation) or PERSONAL (Hosptic Public).
+const publicOrganization = (org) => ({ id: org.id, name: org.name, slug: org.slug, kind: org.kind || "PROVIDER" });
 
 /**
  * Names and roles for a user's active memberships. Organization rows are visible only inside their
@@ -21,10 +22,10 @@ async function membershipSummaries(userId, memberships) {
   for (const m of memberships) {
     const org = await withTenant(
       m.organizationId,
-      (tx) => tx.organization.findUnique({ where: { id: m.organizationId }, select: { id: true, name: true, slug: true } }),
+      (tx) => tx.organization.findUnique({ where: { id: m.organizationId }, select: { id: true, name: true, slug: true, kind: true } }),
       userId
     );
-    if (org) out.push({ id: org.id, name: org.name, slug: org.slug, role: m.role });
+    if (org) out.push({ ...publicOrganization(org), role: m.role });
   }
   return out;
 }
@@ -40,15 +41,18 @@ async function activeMemberships(userId) {
 }
 
 /**
- * Creates the user, the organisation and the initial ORGANIZATION_ADMIN membership
- * in one transaction. The organisation id is generated here so the tenant context
- * can be set before the insert, which the RLS policy requires.
+ * Creates the user, their first workspace and its membership in one transaction. The workspace id
+ * is generated here so the tenant context can be set before the insert, which the RLS policy requires.
+ * - Provider: an organisation named by the person, who becomes its administrator.
+ * - Personal (Hosptic Public): a private workspace with the person as its only member
+ *   (PERSONAL_OWNER). It has no name to manage and nobody can be added to it.
  */
-async function register({ fullName, email, password, organizationName, organizationEmail }) {
+async function createAccount({ fullName, email, password, workspace }) {
   const passwordHash = await hashPassword(password);
   const userId = randomUUID();
   const organizationId = randomUUID();
-  const slug = `${slugify(organizationName)}-${randomToken(4).toLowerCase().replace(/[^a-z0-9]/g, "x")}`;
+  const suffix = randomToken(4).toLowerCase().replace(/[^a-z0-9]/g, "x");
+  const slug = workspace.kind === "PERSONAL" ? `personal-${organizationId.slice(0, 8)}-${suffix}` : `${slugify(workspace.name)}-${suffix}`;
 
   let created;
   try {
@@ -57,11 +61,9 @@ async function register({ fullName, email, password, organizationName, organizat
       async (tx) => {
         const user = await tx.user.create({ data: { id: userId, fullName, email, passwordHash } });
         const organization = await tx.organization.create({
-          data: { id: organizationId, name: organizationName, slug, email: organizationEmail || null },
+          data: { id: organizationId, name: workspace.name, slug, email: workspace.email || null, kind: workspace.kind },
         });
-        const membership = await tx.membership.create({
-          data: { organizationId, userId, role: ROLES.ORGANIZATION_ADMIN },
-        });
+        const membership = await tx.membership.create({ data: { organizationId, userId, role: workspace.role } });
         const refreshToken = await storeRefreshToken(tx, userId, organizationId);
         return { user, organization, membership, refreshToken };
       },
@@ -85,6 +87,16 @@ async function register({ fullName, email, password, organizationName, organizat
       csrfToken: randomToken(24),
     },
   };
+}
+
+/** Hosptic Provider: the person creates an organisation and becomes its administrator. */
+function register({ fullName, email, password, organizationName, organizationEmail }) {
+  return createAccount({ fullName, email, password, workspace: { kind: "PROVIDER", name: organizationName, email: organizationEmail, role: ROLES.ORGANIZATION_ADMIN } });
+}
+
+/** Hosptic Public: a personal account with its own private workspace. */
+function registerPersonal({ fullName, email, password }) {
+  return createAccount({ fullName, email, password, workspace: { kind: "PERSONAL", name: "Personal workspace", role: ROLES.PERSONAL_OWNER } });
 }
 
 async function login({ email, password, organizationId }) {
@@ -141,4 +153,4 @@ async function me(auth) {
   return { user: publicUser(user), organization: publicOrganization(organization), role: auth.role, memberships };
 }
 
-module.exports = { register, login, me };
+module.exports = { register, registerPersonal, login, me };

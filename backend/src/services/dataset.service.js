@@ -188,7 +188,7 @@ async function getDataset(auth, id) {
 /** Administrators may change any dataset. Researchers only the ones they uploaded. */
 function assertCanManageDataset(auth, dataset, verb) {
   if (auth.role === "ORGANIZATION_ADMIN") return;
-  if (auth.role === "RESEARCHER" && dataset.uploadedById === auth.userId) return;
+  if ((auth.role === "RESEARCHER" || auth.role === "PERSONAL_OWNER") && dataset.uploadedById === auth.userId) return;
   throw forbidden(`Researchers can ${verb} only the datasets they uploaded`);
 }
 

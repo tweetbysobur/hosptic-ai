@@ -39,14 +39,17 @@ function LoadError({ what, error, onRetry }) {
 
 // Settings: organisation, members (administrators), roles and the signed-in account. Sections are
 // shown only when the backend supports them for the current role.
-export default function Settings({ adapter, session, permissions, onOrganizationRenamed, initialSection = "organisation" }) {
-  const sections = [
-    { id: "organisation", label: "Organisation", icon: Building2 },
-    permissions.manageMembers && { id: "members", label: "Members", icon: Users },
-    { id: "roles", label: "Roles and permissions", icon: ShieldCheck },
-    { id: "account", label: "Account", icon: UserRound },
-  ].filter(Boolean);
-  const [section, setSection] = useState(sections.some((x) => x.id === initialSection) ? initialSection : "organisation");
+export default function Settings({ adapter, session, permissions, onOrganizationRenamed, initialSection = "organisation", personal = false }) {
+  // A personal workspace (Hosptic Public) has no organisation, members or roles to show.
+  const sections = (personal
+    ? [{ id: "account", label: "Account", icon: UserRound }]
+    : [
+      { id: "organisation", label: "Organisation", icon: Building2 },
+      permissions.manageMembers && { id: "members", label: "Members", icon: Users },
+      { id: "roles", label: "Roles and permissions", icon: ShieldCheck },
+      { id: "account", label: "Account", icon: UserRound },
+    ]).filter(Boolean);
+  const [section, setSection] = useState(sections.some((x) => x.id === initialSection) ? initialSection : sections[0].id);
 
   return (
     <div className="page">

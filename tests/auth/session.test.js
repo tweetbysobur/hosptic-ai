@@ -11,7 +11,7 @@ const me = {
 
 test("sessionFromMe keeps only the fields the UI uses", () => {
   const s = sessionFromMe({ ...me, accessToken: "must-not-be-kept" });
-  assert.deepEqual(s, { ...me, memberships: [] });
+  assert.deepEqual(s, { ...me, organization: { ...me.organization, kind: "PROVIDER" }, memberships: [] });
   assert.equal(JSON.stringify(s).includes("must-not-be-kept"), false);
 });
 

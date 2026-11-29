@@ -9,7 +9,7 @@ import { UPLOAD_MAX_MB, validateUploadFile, validateDatasetName, summariseQualit
 
 // Uploads a CSV or XLSX file to POST /api/v1/datasets/upload and shows the quality report the
 // backend returns. Nothing is shown as uploaded until the backend confirms it.
-export default function UploadDialog({ open, onClose, onUploaded, upload }) {
+export default function UploadDialog({ open, onClose, onUploaded, upload, personal = false }) {
   const [file, setFile] = useState(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -62,7 +62,7 @@ export default function UploadDialog({ open, onClose, onUploaded, upload }) {
       {!result ? (
         <form onSubmit={submit} noValidate>
           <h2 id="upload-title" className="modal-title">Upload a dataset</h2>
-          <p className="modal-body">The file is stored privately for your organisation, and every column is profiled for data quality.</p>
+          <p className="modal-body">The file is stored privately{personal ? " in your workspace" : " for your organisation"}, and every column is profiled for data quality.</p>
 
           <label
             className={`upload-drop ${dragging ? "is-dragging" : ""} ${file ? "has-file" : ""}`}

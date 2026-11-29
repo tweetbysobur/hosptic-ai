@@ -10,7 +10,7 @@ import { loadConversations, saveConversations, uid, titleFrom, downloadBlob, dev
 import { liveAdapter } from "@/lib/workspace/live-adapter";
 import { conversationMessages } from "@/lib/workspace/live-mapping";
 import { useSession } from "./auth/SessionProvider";
-import { ROLE_LABELS, permissionsFor, canDeleteDataset, canRenameDataset, canManageReport } from "@/lib/auth/session";
+import { ROLE_LABELS, permissionsFor, canDeleteDataset, canRenameDataset, canManageReport, isPersonal } from "@/lib/auth/session";
 import LiveHome from "./live/LiveHome";
 import Home from "./live/Home";
 import UploadDialog from "./live/UploadDialog";
@@ -47,6 +47,8 @@ function WorkspaceShell({ adapter = liveAdapter }) {
   const confirm = useConfirm();
   const session = useSession();
   const permissions = permissionsFor(session?.role);
+  // Hosptic Public: one person's private workspace. Same pages, personal wording, no organisation tools.
+  const personal = isPersonal(session);
 
   const [ready, setReady] = useState(false);
   // Roles that cannot run analyses (viewers) start on Datasets and never see analysis controls.
@@ -83,7 +85,9 @@ function WorkspaceShell({ adapter = liveAdapter }) {
   // The organisation name can change in Settings; the session keeps the name from sign-in.
   const [orgName, setOrgName] = useState(null);
   const identity = session
-    ? { name: orgName || session.organization.name, meta: ROLE_LABELS[session.role] || "Member", user: session.user.fullName, email: session.user.email }
+    ? personal
+      ? { name: "Personal workspace", meta: "Hosptic Public", user: session.user.fullName, email: session.user.email }
+      : { name: orgName || session.organization.name, meta: ROLE_LABELS[session.role] || "Member", user: session.user.fullName, email: session.user.email }
     : adapter.identity;
   const storageKeys = adapter.storage;
 
@@ -396,7 +400,7 @@ function WorkspaceShell({ adapter = liveAdapter }) {
   const deleteDataset = async (dataset) => {
     const ok = await confirm({
       title: `Delete ${dataset.name}?`,
-      body: "The file is removed for everyone in your organisation. Analyses and reports made from it stay readable.",
+      body: personal ? "The file is removed from your workspace. Analyses and reports made from it stay readable." : "The file is removed for everyone in your organisation. Analyses and reports made from it stay readable.",
       confirmLabel: "Delete dataset",
       tone: "danger",
     });
@@ -448,7 +452,7 @@ function WorkspaceShell({ adapter = liveAdapter }) {
   const deleteReport = async (report) => {
     const ok = await confirm({
       title: "Delete this report?",
-      body: `“${report.title}” and its PDF are removed for everyone in your organisation. The analysis it was made from is kept. This cannot be undone.`,
+      body: `“${report.title}” and its PDF are removed${personal ? "" : " for everyone in your organisation"}. The analysis it was made from is kept. This cannot be undone.`,
       confirmLabel: "Delete report",
       tone: "danger",
     });
@@ -473,6 +477,7 @@ function WorkspaceShell({ adapter = liveAdapter }) {
 
   const liveHome = (
     <LiveHome
+      personal={personal}
       datasets={datasets}
       status={datasetsStatus}
       onRetry={loadDatasets}
@@ -556,6 +561,7 @@ function WorkspaceShell({ adapter = liveAdapter }) {
         ))}
         {view === "home" && (
           <Home
+            personal={personal}
             session={session}
             orgName={orgName || session?.organization?.name || ""}
             permissions={permissions}
@@ -583,6 +589,7 @@ function WorkspaceShell({ adapter = liveAdapter }) {
         {view === "datasets" && liveHome}
         {view === "dataset" && openDatasetId && (
           <DatasetDetail
+            personal={personal}
             key={`${openDatasetId}-${openDatasetTab}`}
             datasetId={openDatasetId}
             initialTab={openDatasetTab}
@@ -612,6 +619,7 @@ function WorkspaceShell({ adapter = liveAdapter }) {
         )}
         {view === "reports" && (
           <ReportsLibrary
+            personal={personal}
             reports={reports}
             status={reportsStatus}
             onRetry={loadReports}
@@ -645,7 +653,7 @@ function WorkspaceShell({ adapter = liveAdapter }) {
             <div className="page-inner">
               <div className="ds-gone" role="alert">
                 <h1>This report is no longer available</h1>
-                <p>It may have been deleted by someone in your organisation.</p>
+                <p>{personal ? "It may have been deleted on another device." : "It may have been deleted by someone in your organisation."}</p>
                 <button type="button" className="btn" onClick={() => setView("reports")}>Back to reports</button>
               </div>
             </div>
@@ -653,6 +661,7 @@ function WorkspaceShell({ adapter = liveAdapter }) {
         ))}
         {view === "settings" && (
           <Settings
+            personal={personal}
             adapter={adapter}
             session={session ? { ...session, organization: { ...session.organization, name: orgName || session.organization.name } } : null}
             permissions={permissions}
@@ -663,7 +672,7 @@ function WorkspaceShell({ adapter = liveAdapter }) {
         )}
       </main>
       {/* Owned by the shell, so it stays open when a first upload switches the workspace to analysis. */}
-      <UploadDialog open={uploadOpen} onClose={() => setUploadOpen(false)} upload={(form) => adapter.uploadDataset(form)} onUploaded={() => {
+      <UploadDialog personal={personal} open={uploadOpen} onClose={() => setUploadOpen(false)} upload={(form) => adapter.uploadDataset(form)} onUploaded={() => {
         // A first dataset leads straight to asking about it, as the first-use guide promises.
         if (view === "home" && datasets.length === 0 && permissions.runAnalyses) setView("chat");
         return loadDatasets();

@@ -13,6 +13,16 @@ enum Role {
   RESEARCHER
   ANALYST
   VIEWER
+  // The single member of a personal (Hosptic Public) workspace. Not a Provider role.
+  PERSONAL_OWNER
+}
+
+// PROVIDER: an organisation with members and roles (Hosptic Provider).
+// PERSONAL: one person's private workspace (Hosptic Public). It has exactly one member and
+// cannot be joined or managed as an organisation.
+enum WorkspaceKind {
+  PROVIDER
+  PERSONAL
 }
 
 enum MembershipStatus {
@@ -54,6 +64,7 @@ model Organization {
   name      String
   slug      String   @unique
   email     String?
+  kind      WorkspaceKind @default(PROVIDER)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
