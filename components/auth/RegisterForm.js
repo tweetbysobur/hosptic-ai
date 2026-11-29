@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { markCelebration } from "@/lib/celebrate";
 import Field from "./Field";
 import Notice from "./Notice";
 import SubmitButton from "@/components/ui/SubmitButton";
@@ -39,6 +40,7 @@ export default function RegisterForm() {
         organizationName: values.organizationName.trim(),
         ...(values.organizationEmail.trim() ? { organizationEmail: values.organizationEmail.trim() } : {}),
       });
+      markCelebration("signup");
       router.replace("/app");
       router.refresh();
     } catch (error) {

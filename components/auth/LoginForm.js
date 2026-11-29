@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { markCelebration } from "@/lib/celebrate";
 import { ChevronRight, Loader2 } from "lucide-react";
 import Field from "./Field";
 import Notice from "./Notice";
@@ -44,6 +45,7 @@ export default function LoginForm({ next, onStepChange }) {
 
   const enter = () => {
     credentials.current = null;
+    markCelebration("signin");
     router.replace(next);
     router.refresh();
   };

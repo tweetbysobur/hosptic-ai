@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { markCelebration } from "@/lib/celebrate";
 import Field from "./Field";
 import Notice from "./Notice";
 import SubmitButton from "@/components/ui/SubmitButton";
@@ -34,6 +35,7 @@ export default function PersonalRegisterForm() {
     setPending(true);
     try {
       await apiClient.auth.registerPersonal({ fullName: values.fullName.trim(), email: values.email.trim(), password: values.password });
+      markCelebration("signup");
       router.replace("/app");
       router.refresh();
     } catch (error) {

@@ -467,3 +467,17 @@ table.data tr.hl td:first-child { box-shadow: inset 2px 0 0 var(--brand); font-w
 .notice-title { font-size: 14px; font-weight: 600; }
 .notice-text { font-size: 13.5px; color: var(--ink-2); margin-top: 2px; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .notice { flex-wrap: wrap; } }
+
+/* ----------------------------------------------------------- celebration */
+.celebrate { position: fixed; inset: 0; z-index: 90; pointer-events: none; overflow: hidden; }
+.celebrate-piece {
+  position: absolute; left: 50%; top: 42%; width: 8px; height: 8px; border-radius: 2px; opacity: 0;
+  animation: celebrate-burst 1800ms cubic-bezier(0.16, 0.7, 0.3, 1) forwards;
+}
+.celebrate-piece.wide { width: 12px; height: 5px; }
+@keyframes celebrate-burst {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(0) scale(0.4); }
+  15% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y) + 220px)) rotate(var(--r)) scale(1); }
+}

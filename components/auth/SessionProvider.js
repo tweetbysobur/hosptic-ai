@@ -7,6 +7,7 @@ import Notice from "./Notice";
 import { apiClient } from "@/lib/api/client";
 import { loadSession } from "@/lib/auth/session";
 import { messageForError, FAILURE } from "@/lib/auth/messages";
+import Celebration from "@/components/Celebration";
 
 const SessionContext = createContext(null);
 
@@ -41,7 +42,7 @@ export default function SessionGate({ children }) {
   }, [attempt, pathname, router]);
 
   if (result.status === "ready") {
-    return <SessionContext.Provider value={result.session}>{children}</SessionContext.Provider>;
+    return <SessionContext.Provider value={result.session}><Celebration />{children}</SessionContext.Provider>;
   }
 
   if (result.status === "error") {
