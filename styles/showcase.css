@@ -310,6 +310,15 @@ table.ds-table tbody tr:hover { background: var(--bg); }
   }
 }
 
+/* ------------------------------------------- landing: footer scene */
+/* The page ends on the evening scene. The footer content sits on a card over its ground. */
+.site-footer { position: relative; display: flex; align-items: flex-end; min-height: clamp(380px, 31vw, 480px); margin-top: -56px; overflow: hidden; background: #ffd8a3; }
+.site-footer-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.site-footer-card { background: rgba(255, 255, 255, 0.96); border: 1px solid #eae5e3; border-radius: 20px; box-shadow: 0 18px 40px -22px rgba(37, 42, 52, 0.35); }
+@media (max-width: 767px) { .site-footer { min-height: 540px; margin-top: -28px; } }
+/* On small phones the scene is zoomed in, so it is shifted to keep the Hosptic building in view. */
+@media (max-width: 480px) { .site-footer-art { left: -367px; width: 780px; } }
+
 /* ---------------------------------------------- landing: MacBook frame */
 .mbp { container-type: inline-size; width: 100%; }
 .mbp-lid {
