@@ -804,7 +804,8 @@ button.ds-row-name:hover { color: var(--brand-ink); }
 .land-panel {
   padding: clamp(28px, 5vw, 56px);
   border-radius: 28px;
-  background: #fff0f3;
+  background: #c2475f;
+  color: #fff;
 }
 .step-card {
   position: relative; display: flex; flex-direction: column; align-items: flex-start;

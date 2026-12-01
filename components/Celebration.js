@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { takeCelebration } from "@/lib/celebrate";
 
-const COLORS = ["#ff6082", "#d94365", "#ff7596", "#ffc2cf", "#252a34"];
+const COLORS = ["#ff6082", "#d94365", "#ff7596", "#ffc2cf", "#c2475f"];
 const PIECES = 44;
 
 // Deterministic spread so the burst looks even and never differs between renders.
