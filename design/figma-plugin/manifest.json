@@ -1,12 +1,7 @@
 {
   "name": "Hosptic design system",
-  "id": "hosptic-design-system-builder",
+  "id": "1234567890123456789",
   "api": "1.0.0",
   "main": "code.js",
-  "editorType": ["figma"],
-  "documentAccess": "dynamic-page",
-  "networkAccess": {
-    "allowedDomains": ["https://usehosptic.vercel.app"],
-    "reasoning": "Loads the Hosptic logo from the live site so the logo component uses the real file."
-  }
+  "editorType": ["figma"]
 }
